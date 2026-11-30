@@ -4762,7 +4762,7 @@ const E = (() => {
     // the tab icon: the two die 1 colors, like the logo
     const pip = (c, xy) => xy.map(([x, y]) => '<circle cx="' + x + '" cy="' + y + '" r="2.4" fill="' + inkOn(c) + '"/>').join('');
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44"><rect x="17" y="3" width="24" height="24" rx="6" fill="' + h + '"/>' + pip(h, [[23, 9], [29, 15], [35, 21]]) +
-      '<rect x="3" y="17" width="24" height="24" rx="6" fill="' + aw + '" stroke="#F3F4F7" stroke-width="2"/>' + pip(aw, [[9, 23], [21, 23], [15, 29], [9, 35], [21, 35]]) + '</svg>';
+      '<rect x="3" y="17" width="24" height="24" rx="6" fill="' + aw + '"/>' + pip(aw, [[9, 23], [21, 23], [15, 29], [9, 35], [21, 35]]) + '</svg>';
     const ic = document.querySelector('link[rel=icon]'); if (ic) ic.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
   const dieName = (sd, n) => diceOf(sd)[n - 1][0] + ' die';
@@ -5518,7 +5518,7 @@ const E = (() => {
     try { localStorage.setItem(LSK + 'theme', t); } catch (e) { /* ignore */ }
   }
   function brandMark() {
-    return '<svg class="logo" width="38" height="38" viewBox="0 0 44 44" aria-hidden="true"><rect x="17" y="3" width="24" height="24" rx="6" fill="var(--home-c)" stroke="var(--home-c)" stroke-width="2"></rect><g fill="#FFFFFF"><circle cx="23" cy="9" r="2.4"></circle><circle cx="29" cy="15" r="2.4"></circle><circle cx="35" cy="21" r="2.4"></circle></g><rect x="3" y="17" width="24" height="24" rx="6" fill="var(--away-c)" stroke="var(--head-bg)" stroke-width="2"></rect><g fill="#FFFFFF"><circle cx="9" cy="23" r="2.4"></circle><circle cx="21" cy="23" r="2.4"></circle><circle cx="15" cy="29" r="2.4"></circle><circle cx="9" cy="35" r="2.4"></circle><circle cx="21" cy="35" r="2.4"></circle></g></svg>';
+    return '<svg class="logo" width="38" height="38" viewBox="0 0 44 44" aria-hidden="true"><rect x="17" y="3" width="24" height="24" rx="6" fill="var(--home-c)" stroke="var(--home-c)" stroke-width="2"></rect><g fill="#FFFFFF"><circle cx="23" cy="9" r="2.4"></circle><circle cx="29" cy="15" r="2.4"></circle><circle cx="35" cy="21" r="2.4"></circle></g><rect x="3" y="17" width="24" height="24" rx="6" fill="var(--away-c)"></rect><g fill="#FFFFFF"><circle cx="9" cy="23" r="2.4"></circle><circle cx="21" cy="23" r="2.4"></circle><circle cx="15" cy="29" r="2.4"></circle><circle cx="9" cy="35" r="2.4"></circle><circle cx="21" cy="35" r="2.4"></circle></g></svg>';
   }
   function render() {
     if (!S.ready) return;
