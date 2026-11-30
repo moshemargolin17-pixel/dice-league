@@ -3457,7 +3457,6 @@ const E = (() => {
   }
   function pendingBox(id) {
     const sides = knownSides(id);
-    if (!sides[0] && !sides[1]) return seriesBox(null);
     const round = id.startsWith('pi') ? 0 : id === 'f' ? 4 : +id[1];
     const bo = round === 0 ? 1 : L.seriesBo(round);
     const row = x => '<div class="brow"><span class="bs">' + (x && x.seed ? x.seed : '') + '</span><span class="bn' + (x ? '' : ' muted') + '">' + (x ? esc(sname(x.p)) : 'TBD') + '</span><span class="bsc"></span></div>';
