@@ -3478,7 +3478,7 @@ const E = (() => {
     let playIn = '', confs = '', finals = '';
     if (ln.playIn) {
       playIn += '<div class="panel"><h3 class="h3" style="margin-bottom:10px">Play-In</h3><div class="pigrid">' + confList().map(c =>
-        '<div class="picol"><h4>' + (two ? confName(c) : esc(S.cfg.leagueName)) + '</h4>' + box('pi78-' + c) + '<small class="bcap">7 vs 8 · winner is the 7 seed</small>' + box('pi910-' + c) + '<small class="bcap">9 vs 10 · loser is out</small>' + box('pi8-' + c) + '<small class="bcap">For the 8 seed</small></div>').join('') + '</div></div>';
+        '<div class="picol"><h4>' + (two ? confName(c) : esc(S.cfg.leagueName)) + '</h4>' + box('pi78-' + c) + '<small class="bcap">7 vs 8 · winner is the 7 seed</small>' + box('pi910-' + c) + '<small class="bcap">9 vs 10 · loser is eliminated</small>' + box('pi8-' + c) + '<small class="bcap">For the 8 seed</small></div>').join('') + '</div></div>';
     }
     const champ = D.season.champion;
     const champLine = champ != null ? '<div class="champ">🏆 ' + esc(pname(champ)) + ' · Season ' + D.season.n + ' champion</div>' : '';
