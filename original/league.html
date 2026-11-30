@@ -985,6 +985,21 @@ button.cday:hover{background:var(--panel-2)}
 .brow .bsc.live{color:var(--live)}
 .bft{font-size:11.5px;color:var(--muted);padding:5px 10px;border-top:1px solid var(--line);background:var(--panel)}
 .blast{position:absolute;right:8px;top:-1px;font-size:9.5px;font-weight:700;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:none}
+/* bracket: white boxes, a colored seed chip, darker lines; empty boxes dashed instead of faded */
+.bbox{background:var(--panel);box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.bbox:not(.tbd){border-left:3px solid var(--accent)}
+.bbox.tbd{opacity:1;border-style:dashed;box-shadow:none}
+.bbox.tbd .brow .bn.muted{color:var(--muted);font-weight:500;font-style:italic}
+.brow{padding:8px 10px}
+.brow .bs:not(:empty){display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:var(--accent);color:var(--accent-ink);font-size:11px}
+.brow .bn{color:var(--ink)}
+.brow.won{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.bft{background:var(--panel-2);color:var(--muted);font-weight:600}
+.bround h4,.picol h4{color:var(--accent)}
+.bround:not(.r3) .bpair::after{border-color:var(--border)}
+.bround.r2 .bbox::before,.bround.r3 .bbox::before{border-top-color:var(--border)}
+.bbox.tbd.part{border-style:solid;border-left:3px solid var(--accent);box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.bbox > .brow:first-of-type .bs:not(:empty){background:#2F6FDB;color:#fff}.bbox > .brow + .brow .bs:not(:empty){background:#D33A2C;color:#fff}
 .pigrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .picol{display:flex;flex-direction:column;gap:4px}
 .bcap{font-size:11.5px;color:var(--muted);margin:0 0 8px 2px}
@@ -3250,7 +3265,7 @@ const E = (() => {
     const round = id.startsWith('pi') ? 0 : id === 'f' ? 4 : +id[1];
     const bo = round === 0 ? 1 : L.seriesBo(round);
     const row = x => '<div class="brow"><span class="bs">' + (x && x.seed ? x.seed : '') + '</span><span class="bn' + (x ? '' : ' muted') + '">' + (x ? esc(sname(x.p)) : 'TBD') + '</span><span class="bsc"></span></div>';
-    return '<div class="bbox tbd">' + row(sides[0]) + row(sides[1]) + '<div class="bft muted">' + (bo === 1 ? 'Single game' : 'Best of ' + bo) + '</div></div>';
+    return '<div class="bbox tbd part">' + row(sides[0]) + row(sides[1]) + '<div class="bft muted">' + (bo === 1 ? 'Single game' : 'Best of ' + bo) + '</div></div>';
   }
   // Bracket page: the postseason bracket, once the postseason starts (a past season's too)
   function viewBracketPage() {
