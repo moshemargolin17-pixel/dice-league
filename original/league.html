@@ -3331,12 +3331,17 @@ const E = (() => {
     body += '<div><h3 class="h3" style="margin-bottom:6px">Games</h3><div class="slist">' + rows.join('') + '</div>' + (x.bo > 1 ? '<div class="note" style="margin-top:6px">' + esc(sname(x.hi)) + ' has home court: games ' + (x.bo === 5 ? '1, 2 and 5' : '1, 2, 5 and 7') + '.</div>' : '') + '</div>';
     // series stats
     const fin = gs.filter(g => g.st.final);
-    if (fin.length) {
+    // their regular-season series, shown from the start of the playoff series
+    const rs = (D.reg || []).filter(g => g.st.final && ((g.a === x.hi && g.h === x.lo) || (g.a === x.lo && g.h === x.hi)));
+    const rw = p => rs.filter(g => (g.st.h > g.st.a ? g.h : g.a) === p).length, rh = rw(x.hi), rl = rw(x.lo);
+    const rsTxt = !rs.length ? 'Didn’t meet' : rh === rl ? 'Tied ' + rh + '–' + rl : esc(sname(rh > rl ? x.hi : x.lo)) + ' ' + Math.max(rh, rl) + '–' + Math.min(rh, rl);
+    if (fin.length || rs.length) {
       const pts = p => fin.reduce((s2, g) => s2 + (g.h === p ? g.st.h : g.st.a), 0);
       const dif = (p, q) => { const d = (pts(p) - pts(q)) / fin.length; return (d > 0 ? '+' : '') + d.toFixed(1); };   // points per game, for minus against
       body += '<div><h3 class="h3" style="margin-bottom:6px">Series stats</h3><div class="mini">' +
-        mini('Points / game · ' + esc(sname(x.hi)), (pts(x.hi) / fin.length).toFixed(1)) + mini('Points / game · ' + esc(sname(x.lo)), (pts(x.lo) / fin.length).toFixed(1)) +
-        mini('Differential · ' + esc(sname(x.hi)), dif(x.hi, x.lo)) + mini('Differential · ' + esc(sname(x.lo)), dif(x.lo, x.hi)) + '</div></div>';
+        (fin.length ? mini('Points / game · ' + esc(sname(x.hi)), (pts(x.hi) / fin.length).toFixed(1)) + mini('Points / game · ' + esc(sname(x.lo)), (pts(x.lo) / fin.length).toFixed(1)) +
+        mini('Differential · ' + esc(sname(x.hi)), dif(x.hi, x.lo)) + mini('Differential · ' + esc(sname(x.lo)), dif(x.lo, x.hi)) : '') +
+        mini('Regular season series', rsTxt) + '</div></div>';
     }
     if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
     host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Series overview"><div class="shd"><strong>' + esc(roundName(x.round)) + (x.conf < 2 ? ' · ' + confName(x.conf) : '') + (D.cur ? '' : ' · Season ' + D.season.n) + '</strong><span class="shbtns"><button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
