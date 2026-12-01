@@ -3533,10 +3533,11 @@ const E = (() => {
     const rsTxt = !rs.length ? 'Didn’t meet' : rh === rl ? 'Tied ' + rh + '–' + rl : esc(sname(rh > rl ? x.hi : x.lo)) + ' ' + Math.max(rh, rl) + '–' + Math.min(rh, rl);
     if (fin.length || rs.length) {
       const pts = p => fin.reduce((s2, g) => s2 + (g.h === p ? g.st.h : g.st.a), 0);
-      const dif = (p, q) => { const d = (pts(p) - pts(q)) / fin.length; return (d > 0 ? '+' : '') + d.toFixed(1); };   // points per game, for minus against
+      // one box: whoever is ahead on points per game, by how much ("P4 +4.5"), or Even
+      const difTxt = () => { const d = (pts(x.hi) - pts(x.lo)) / fin.length; return Math.abs(d) < 0.05 ? 'Even' : esc(sname(d > 0 ? x.hi : x.lo)) + ' +' + Math.abs(d).toFixed(1); };
       body += '<div><h3 class="h3" style="margin-bottom:6px">Series stats</h3><div class="mini">' +
         (fin.length ? mini('Points / game · ' + esc(sname(x.hi)), (pts(x.hi) / fin.length).toFixed(1)) + mini('Points / game · ' + esc(sname(x.lo)), (pts(x.lo) / fin.length).toFixed(1)) +
-        mini('Differential · ' + esc(sname(x.hi)), dif(x.hi, x.lo)) + mini('Differential · ' + esc(sname(x.lo)), dif(x.lo, x.hi)) : '') +
+        mini('Differential', difTxt()) : '') +
         mini('Regular season series', rsTxt) + '</div></div>';
     }
     if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
