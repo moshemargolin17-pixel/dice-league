@@ -3320,10 +3320,12 @@ const E = (() => {
   }
 
   /* ---------- games page (scoreboard by day) ---------- */
+  function tpPlanSafe() { try { return planOf(); } catch (e) { return null; } }
   function viewGames() {
     const s = D.season;
     const tp = S.gamesTeam == null || seatOf(S.gamesTeam) < 0 ? null : seatOf(S.gamesTeam);   // S.gamesTeam is a profile; a season it did not play falls back to the scoreboard
-    const days = [...new Set(D.games.map(g => g.day))].sort((a, b) => a - b);
+    const planG = tpPlanSafe();
+    const days = [...new Set(D.games.map(g => g.day).concat(planG ? Object.values(planG.days).flat() : []))].sort((a, b) => a - b);
     const curDay = D.cur ? (s.phase === 'done' ? days[days.length - 1] : s.day.cur) : days[days.length - 1];
     let day = S.gamesDay != null && days.includes(S.gamesDay) && S.gamesDayN === s.n ? S.gamesDay : curDay;
     if (!days.includes(day)) day = days.find(d => d >= day) ?? days[days.length - 1];
@@ -3356,7 +3358,8 @@ const E = (() => {
     const planned = new Set();   // postseason days on the calendar that don't have games yet
     if (D.cur && s.phase !== 'done' && L.lines()) {
       const plan = s.phase === 'reg' ? postPlan(s.totalDays) : s.post.plan;
-      if (plan) Object.values(plan.days).forEach(ds => ds.forEach(d => { if (!days.includes(d)) planned.add(d); }));
+      const real = new Set(D.games.map(g => g.day));
+      if (plan) Object.values(plan.days).forEach(ds => ds.forEach(d => { if (!real.has(d)) planned.add(d); }));
     }
     const lastCal = Math.max(days[days.length - 1], ...planned);
     // the page with the picked day, unless the arrows moved to another page
@@ -3365,7 +3368,8 @@ const E = (() => {
     const from = page * PAGE + 1, to = Math.min(from + PAGE - 1, lastCal);
     const cell = d => {
       const gs = D.games.filter(g => g.day === d);
-      if (!gs.length) return '<div class="cday ' + (planned.has(d) ? 'plan' : 'off') + '"><b>' + d + '</b>' + (planned.has(d) ? '<small>Playoffs</small>' : '') + '</div>';
+      if (!gs.length && planned.has(d)) return '<button type="button" class="cday plan' + (d === day ? ' on' : '') + '" data-act="gday" data-v="' + d + '" aria-pressed="' + (d === day) + '" aria-label="Day ' + d + ', playoffs"><b>' + d + '</b><small>Playoffs</small></button>';
+      if (!gs.length) return '<div class="cday off"><b>' + d + '</b></div>';
       const fin = gs.every(g => g.st.final), live = gs.some(g => g.st.live);
       const post = gs.some(g => g.type !== 'reg');
       const tag = post ? (gs.some(g => g.type === 'playin') ? 'Play-In' : roundName(Math.max(...gs.map(g => g.round)))) : gs.length + (gs.length === 1 ? ' game' : ' games');
@@ -3382,6 +3386,11 @@ const E = (() => {
     const nf = gs.filter(g => g.st.final).length;
     out += '<div class="shead"><h3 class="h3" style="color:var(--page-ink)">Day ' + day + (D.cur && day === curDay && s.phase !== 'done' ? (s.day.active ? ' · Today' : (tipsOn() ? ' · Up next' : '')) : '') + '</h3><div class="pmuted" style="font-size:14px">' + gs.length + (gs.length === 1 ? ' game' : ' games') + (nf ? ' · ' + nf + ' final' : '') + (D.cur && day !== curDay && s.phase !== 'done' ? ' · <button type="button" class="linkbtn" data-act="gday" data-v="' + curDay + '">Back to Day ' + curDay + '</button>' : '') + '</div></div>';
     out += '<div class="ggrid">' + gs.map(gameCard).join('') + '</div>';
+    if (!gs.length && planned.has(day) && planG) {   // a playoff day that's on the calendar: its games, matchups as far as they're known
+      const games = Object.entries(planG.days).filter(([, ds]) => ds.includes(day)).map(([id, ds]) => ({ id, no: ds.indexOf(day) + 1 }));
+      out += '<div class="slist">' + games.map(({ id, no }) => { const [a, b] = knownSides(id), bo = idBo(id), nm2 = x => (x ? (x.seed ? '(' + x.seed + ') ' : '') + esc(sname(x.p)) : 'TBD');
+        return '<button type="button" class="srow" data-act="series" data-sid="' + id + '" data-n="' + D.season.n + '"><span class="sno">' + esc(idTitle(id)) + (bo > 1 ? ' · G' + no : '') + '</span><span>' + nm2(a) + ' vs ' + nm2(b) + '</span><span class="muted">' + (no > L.winsNeeded(bo) ? 'If necessary' : 'Preview') + '</span></button>'; }).join('') + '</div>';
+    }
     if (D.cur && s.phase === 'reg' && !s.day.active && day < curDay) {
       const armed = S.confirm === 'restartday';
       out += '<div class="frow" style="justify-content:center;gap:12px;align-items:center">' + (armed ? '<span class="pmuted">Any game data on this specific day will be erased.</span>' : '') + '<button type="button" class="btn danger" data-act="restartday" data-v="' + day + '">' + (armed ? 'Tap again to erase Day ' + day + ' and restart it' : 'Restart this day') + '</button></div>';
@@ -3477,7 +3486,7 @@ const E = (() => {
     const round = id.startsWith('pi') ? 0 : id === 'f' ? 4 : +id[1];
     const bo = round === 0 ? 1 : L.seriesBo(round);
     const row = x => '<div class="brow"><span class="bs">' + (x && x.seed ? x.seed : '') + '</span><span class="bn' + (x ? '' : ' muted') + '">' + (x ? esc(sname(x.p)) : 'TBD') + '</span><span class="bsc"></span></div>';
-    return '<div class="bbox tbd part">' + row(sides[0]) + row(sides[1]) + '<div class="bft muted">' + (bo === 1 ? 'Single game' : 'Best of ' + bo) + '</div></div>';
+    return '<button type="button" class="bbox tbd part" data-act="series" data-sid="' + id + '" data-n="' + D.season.n + '">' + row(sides[0]) + row(sides[1]) + '<div class="bft muted">' + (bo === 1 ? 'Single game' : 'Best of ' + bo) + '</div></button>';
   }
   // Bracket page: the postseason bracket, once the postseason starts (a past season's too)
   function viewBracketPage() {
@@ -3517,8 +3526,37 @@ const E = (() => {
     return confs + finals + playIn;
   }
   // full series overview (opened from the bracket or a game)
+  // the postseason calendar (planned when the regular season ends; a dry run before that) and what each series id is
+  function planOf() { const s = D.season; if (!D.cur || s.phase === 'done' || !L.lines()) return null; return s.phase === 'reg' ? postPlan(s.totalDays) : (s.post.plan || null); }
+  const idRound = id => (id.startsWith('pi') ? 0 : id === 'f' ? 4 : +id[1]);
+  const idBo = id => (idRound(id) === 0 ? 1 : L.seriesBo(idRound(id)));
+  const idConf = id => { const m = /-(\d)(?:-\d)?$/.exec(id); return id === 'f' || !m ? null : +m[1]; };
+  const idTitle = id => { const c = idConf(id); return roundName(idRound(id)) + (c != null && L.confCount() > 1 ? ' · ' + confName(c) : ''); };
+  // a series that hasn't started yet: who's known (or TBD), its schedule and, once both are known, their regular season
+  function renderSeriesPreview(host, id, plan) {
+    document.body.style.overflow = 'hidden';
+    const sides = knownSides(id), bo = idBo(id), need = L.winsNeeded(bo), [hi, lo] = sides;
+    const side = (x, r) => '<div class="side' + (r ? ' r' : '') + '"><b>' + (x ? (x.seed ? '(' + x.seed + ') ' : '') + esc(pname(x.p)) : 'TBD') + '</b><small>' + (x ? rec(D.rows, x.p) + ' reg' : '&nbsp;') + '</small><div class="big">0</div></div>';
+    let body = '<div class="board">' + side(hi) + '<div class="mid">' + (bo === 1 ? 'Single game' : 'Best of ' + bo) + '<br>' + (bo === 1 ? 'Not started' : 'First to ' + need) + '</div>' + side(lo, true) + '</div>';
+    body += '<div class="sstat big2">' + (hi && lo ? 'Not started' : 'Matchup to be decided') + '</div>';
+    const ds = plan.days[id] || [];
+    const homeOf = no => { if (!hi || !lo) return null; const x = { hi: hi.p, lo: lo.p, bo }; return bo === 1 ? hi.p : L.homeFor(x, no); };
+    const rows = ds.map((d, i) => { const no = i + 1, hp = homeOf(no);
+      return '<div class="srow off"><span class="sno">' + (bo > 1 ? 'Game ' + no : 'Game') + '</span><span>Day ' + d + (hp != null ? ' · at ' + esc(sname(hp)) : '') + '</span><span class="muted">' + (no > need ? 'If necessary' : '') + '</span></div>'; });
+    body += '<div><h3 class="h3" style="margin-bottom:6px">Schedule</h3><div class="slist">' + rows.join('') + '</div></div>';
+    if (hi && lo) {
+      const rs = (D.reg || []).filter(g => g.st.final && ((g.a === hi.p && g.h === lo.p) || (g.a === lo.p && g.h === hi.p)));
+      const rw = p => rs.filter(g => (g.st.h > g.st.a ? g.h : g.a) === p).length, rh = rw(hi.p), rl = rw(lo.p);
+      const rsTxt = !rs.length ? 'Didn’t meet' : rh === rl ? 'Tied ' + rh + '–' + rl : esc(sname(rh > rl ? hi.p : lo.p)) + ' ' + Math.max(rh, rl) + '–' + Math.min(rh, rl);
+      body += '<div><h3 class="h3" style="margin-bottom:6px">Series stats</h3><div class="mini">' + mini('Regular season series', rsTxt) + '</div></div>';
+    }
+    if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
+    host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Series preview"><div class="shd"><strong>' + esc(idTitle(id)) + '</strong><span class="shbtns"><button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
+    cleanHints(host);
+  }
   function renderSeriesIn(host) {
     const x = (D.season.post.series || []).find(s => s.id === S.sheet.sid);
+    if (!x) { const plan = planOf(); if (plan && plan.days[S.sheet.sid]) return renderSeriesPreview(host, S.sheet.sid, plan); }
     if (!x) { S.sheet = null; if (host) host.innerHTML = ''; document.body.style.overflow = ''; return; }
     document.body.style.overflow = 'hidden';
     const inf = seriesInfo(D, x);
