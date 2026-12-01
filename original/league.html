@@ -3230,19 +3230,21 @@ const E = (() => {
     const done = sid => { const x = findSeries(sid); const inf = x ? seriesInfo(D, x) : null; return inf && inf.done ? inf : null; };
     const win = sid => { const inf = done(sid); return inf ? { p: inf.winner, seed: origSeed(inf.winner) } : null; };
     const lose = sid => { const inf = done(sid); return inf ? { p: inf.loser, seed: origSeed(inf.loser) } : null; };
-    const seed = (c, k) => {
-      const sd = post.seeds && post.seeds[c];
-      if (sd && sd.length) {
-        if (ln.playIn && k === 7) { const w = win('pi78-' + c); return w ? { p: w.p, seed: 7 } : null; }
-        if (ln.playIn && k === 8) { const w = win('pi8-' + c); return w ? { p: w.p, seed: 8 } : null; }
-        return sd[k - 1] != null ? { p: sd[k - 1], seed: k } : null;
+    // seed k of conference c. raw: the k-th place itself (for the play-in games); otherwise, with a play-in,
+    // the 7 and 8 seeds are whoever wins it: TBD until then
+    const seed = (c, k, raw) => {
+      const sd = post.seeds && post.seeds[c], seeded = !!(sd && sd.length);
+      const place = kk => (seeded ? (sd[kk - 1] != null ? sd[kk - 1] : null) : lockedSeed(c, kk));
+      if (ln.playIn && !raw && k >= 7) {
+        if (seeded) { const w = win((k === 7 ? 'pi78-' : 'pi8-') + c); if (w) return { p: w.p, seed: k }; }
+        return null;
       }
-      const lk = lockedSeed(c, k);
-      return lk != null ? { p: lk, seed: k } : null;
+      const p = place(k);
+      return p != null ? { p, seed: k } : null;
     };
     let m;
-    if ((m = /^pi78-(\d)$/.exec(id))) return [seed(+m[1], 7), seed(+m[1], 8)];
-    if ((m = /^pi910-(\d)$/.exec(id))) return [seed(+m[1], 9), seed(+m[1], 10)];
+    if ((m = /^pi78-(\d)$/.exec(id))) return [seed(+m[1], 7, true), seed(+m[1], 8, true)];
+    if ((m = /^pi910-(\d)$/.exec(id))) return [seed(+m[1], 9, true), seed(+m[1], 10, true)];
     if ((m = /^pi8-(\d)$/.exec(id))) return [lose('pi78-' + m[1]), win('pi910-' + m[1])];
     if ((m = /^r1-(\d)-(\d)$/.exec(id))) {
       const c = +m[1], k = +m[2];
