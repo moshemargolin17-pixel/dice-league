@@ -2965,6 +2965,20 @@ const E = (() => {
     const key = d.season.n + ':' + d.reg.filter(g => g.st.final).length + ':' + d.reg.filter(g => g.st.final).reduce((s, g) => s + g.st.a * 3 + g.st.h, 0);
     if (marksCache[d.season.n] && marksCache[d.season.n].key === key) return marksCache[d.season.n].m;
     const m = E.raceMarks(d.rows, remainingOf(d), L.confOf, L.divOf, L.lines(), meetingsOf(d.reg.filter(g => !g.st.final)));
+    // the regular season is over: the final order (with every tiebreaker) settles the marks, ties included
+    if (d.reg.length && !d.reg.some(g => !g.st.final)) {
+      const ln = linesNow();
+      const divTop = new Set();
+      confList().forEach(c => confRank(d.rows, c).forEach((r, i) => {
+        const k = i + 1, x = m[r.p]; if (!x) return;
+        const dv = L.divOf(r.p); x.y = (ln.hasDivs !== false) && !divTop.has(dv) && dv != null; divTop.add(dv);   // the best final record in each division
+        x.z = k === 1; x.X = k <= ln.direct; x.PS = k <= ln.post; x.out6 = k > ln.direct; x.E = k > ln.post;
+        x.PI = !!ln.playIn && x.PS && x.out6; if (!ln.playIn) x.PS = x.X;
+        x.seed = k <= ln.post ? k : undefined;
+        x.top = x.z ? 'z' : ln.divSeed && x.y ? 'y' : x.X ? 'X' : x.PI ? 'PI' : ln.playIn && x.PS ? 'PS' : x.E ? 'E' : null;
+        x.mag = {}; x.el = {};
+      }));
+    }
     marksCache[d.season.n] = { key, m };
     return m;
   }
