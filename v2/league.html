@@ -3529,10 +3529,10 @@ const E = (() => {
     const fin = gs.filter(g => g.st.final);
     if (fin.length) {
       const pts = p => fin.reduce((s2, g) => s2 + (g.h === p ? g.st.h : g.st.a), 0);
-      const big = fin.reduce((b, g) => Math.abs(g.st.a - g.st.h) > Math.abs(b.st.a - b.st.h) ? g : b, fin[0]);
+      const dif = (p, q) => { const d = (pts(p) - pts(q)) / fin.length; return (d > 0 ? '+' : '') + d.toFixed(1); };   // points per game, for minus against
       body += '<div><h3 class="h3" style="margin-bottom:6px">Series stats</h3><div class="mini">' +
         mini('Points / game · ' + esc(sname(x.hi)), (pts(x.hi) / fin.length).toFixed(1)) + mini('Points / game · ' + esc(sname(x.lo)), (pts(x.lo) / fin.length).toFixed(1)) +
-        mini('Biggest win', esc(sname(big.st.h > big.st.a ? big.h : big.a)) + ' +' + Math.abs(big.st.a - big.st.h)) + '</div></div>';
+        mini('Differential · ' + esc(sname(x.hi)), dif(x.hi, x.lo)) + mini('Differential · ' + esc(sname(x.lo)), dif(x.lo, x.hi)) + '</div></div>';
     }
     if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
     host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Series overview"><div class="shd"><strong>' + esc(roundName(x.round)) + (x.conf < 2 ? ' · ' + confName(x.conf) : '') + (D.cur ? '' : ' · Season ' + D.season.n) + '</strong><span class="shbtns"><button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
