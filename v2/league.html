@@ -686,7 +686,7 @@ html[data-design="chalk"] .board .big{font-weight:400}
 
 .teamlink .name-ser,b .name-ser,.gname .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;margin-right:6px;vertical-align:1px;display:inline-grid}
 .board .side-name .name-ser{min-width:24px;height:24px;font-size:14px;margin:0}
-.tbl .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;display:inline-grid}.tbl td:not(:first-child) .name-ser{margin-right:6px}
+.tbl .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;display:inline-grid}.tbl td:not(:first-child) .name-ser{margin-left:6px}
 .mid-ser{margin-top:8px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .name-ser{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--accent-ink);border:0;font-family:var(--f-num);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .ls-ser small{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -3301,7 +3301,7 @@ const E = (() => {
       const gp = r.gp || 1;
       const marks = opts.marks && ln;
       const cut = marks ? (i === ln.direct - 1 ? ' class="cut"' : ln.playIn && i === ln.post - 1 ? ' class="cut2"' : '') : '';
-      return '<tr' + cut + '><td class="l">' + (marks && i < ln.spots ? seedChip(i + 1) : '<span class="seed">' + (i + 1) + '</span>') + '</td><td class="l">' + (opts.seeds && ln && confPlace[r.p] <= ln.spots ? seedChip(confPlace[r.p]) : '') + '<span class="pname" data-act="team" data-p="' + pid(r.p) + '">' + esc(pname(r.p)) + '</span>' + (past == null ? markChips(r.p) : '') + '</td>' +
+      return '<tr' + cut + '><td class="l">' + (marks && i < ln.spots ? seedChip(i + 1) : '<span class="seed">' + (i + 1) + '</span>') + '</td><td class="l"><span class="pname" data-act="team" data-p="' + pid(r.p) + '">' + esc(pname(r.p)) + '</span>' + (opts.seeds && ln && confPlace[r.p] <= ln.spots ? seedChip(confPlace[r.p]) : '') + (past == null ? markChips(r.p) : '') + '</td>' +
         '<td>' + r.w + '</td><td>' + r.l + '</td><td>' + fmtPct(r.pct) + '</td><td>' + (r.gb === 0 ? '—' : r.gb.toFixed(1)) + '</td>' +
         '<td>' + r.hw + '–' + r.hl + '</td><td>' + r.aw + '–' + r.al + '</td>' + (divs ? '<td>' + r.dw + '–' + r.dl + '</td>' : '') + (two ? '<td>' + r.cw + '–' + r.cl + '</td><td>' + r.iw + '–' + r.il + '</td>' : '') +
         '<td>' + (r.gp ? (r.pf / gp).toFixed(1) : '—') + '</td><td>' + (r.gp ? (r.pa / gp).toFixed(1) : '—') + '</td><td class="' + (r.diff > 0 ? 'pos' : r.diff < 0 ? 'neg' : '') + '">' + (r.gp ? (r.diff > 0 ? '+' : '') + (r.diff / gp).toFixed(1) : '—') + '</td>' +
