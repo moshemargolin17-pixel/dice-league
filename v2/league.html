@@ -3989,20 +3989,24 @@ const E = (() => {
   /* ---------- League setup: players, conferences and divisions, games, playoffs ---------- */
   const SETUP_SIZES = [5, 10, 15, 20, 24, 30];
   const SETUP_SPLITS = { 5: [[0, 0]], 10: [[2, 0], [0, 0]], 15: [[0, 3]], 20: [[2, 0]], 24: [[2, 3]], 30: [[2, 3]] };
+  // games: how many times you play each division rival / the rest of your conference / the other conference.
+  // The even ones (every pair meets an even number of times) split home and away evenly. Listed shortest season first.
   const SETUP_FORMATS = {
-    '5:0x0': [{ same: 3 }, { same: 5 }],
-    '10:2x0': [{ same: 3, other: 2 }, { same: 5, other: 2 }],
-    '10:0x0': [{ same: 3 }, { same: 5 }],
-    '15:0x3': [{ div: 5, same: 3 }],
-    '20:2x0': [{ same: 3, other: 2 }, { same: 5, other: 2 }],
-    '24:2x3': [{ div: 5, same: 3, other: 2 }],
-    '30:2x3': [{ div: 5, same: 3, other: 2 }],
+    '5:0x0': [{ same: 2 }, { same: 3 }, { same: 4 }, { same: 5 }, { same: 6 }, { same: 8 }, { same: 10 }],
+    '10:2x0': [{ same: 2, other: 2 }, { same: 3, other: 2 }, { same: 4, other: 2 }, { same: 5, other: 2 }, { same: 6, other: 2 }, { same: 6, other: 4 }, { same: 8, other: 4 }],
+    '10:0x0': [{ same: 2 }, { same: 3 }, { same: 4 }, { same: 5 }, { same: 6 }, { same: 8 }],
+    '15:0x3': [{ div: 4, same: 2 }, { div: 6, same: 2 }, { div: 5, same: 3 }, { div: 4, same: 4 }, { div: 6, same: 4 }, { div: 8, same: 4 }],
+    '20:2x0': [{ same: 2, other: 2 }, { same: 3, other: 2 }, { same: 4, other: 2 }, { same: 5, other: 2 }, { same: 6, other: 2 }, { same: 4, other: 4 }, { same: 6, other: 4 }],
+    '24:2x3': [{ div: 2, same: 2, other: 2 }, { div: 4, same: 2, other: 2 }, { div: 6, same: 2, other: 2 }, { div: 5, same: 3, other: 2 }, { div: 4, same: 4, other: 2 }, { div: 6, same: 4, other: 2 }],
+    '30:2x3': [{ div: 2, same: 2, other: 2 }, { div: 4, same: 2, other: 2 }, { div: 6, same: 2, other: 2 }, { div: 5, same: 3, other: 2 }, { div: 4, same: 4, other: 2 }, { div: 6, same: 4, other: 2 }],
   };
   const SETUP_PLAYOFFS = { 5: [4], 10: [4, 6, 8], 12: [6, 8], 15: [6, 8] };   // by players per conference
   function shapeGames(sh) {
     const C = Math.max(1, sh.c), conf = sh.n / C, div = sh.d ? conf / sh.d : 0, f = sh.format;
     return (sh.d ? (div - 1) * f.div + (conf - div) * f.same : (conf - 1) * f.same) + (C > 1 ? (sh.n - conf) * f.other : 0);
   }
+  // how often you meet each opponent, e.g. "4× division, 2× conference, 2× other"
+  const fmtTxt = (f, dr) => [dr.d && f.div ? f.div + '× division' : null, (f.same || 1) + '× ' + (dr.d ? 'rest of conf' : dr.c > 1 ? 'conference' : 'everyone'), dr.c > 1 && f.other ? f.other + '× other conf' : null].filter(Boolean).join(', ');
   // Layout, e.g. "2 conferences, 6 divisions".
   function splitTxt(n, c, d) {
     const confs = Math.max(1, c), divs = d * confs;
@@ -4050,7 +4054,7 @@ const E = (() => {
         '<div class="field"><label for="lsN">Players</label><select id="lsN">' + SETUP_SIZES.map(n => opt(n, n, n === dr.n)).join('') + '</select></div>' +
         '<div class="field"><label for="lsSplit">Layout</label><select id="lsSplit">' + SETUP_SPLITS[dr.n].map(([c, d]) => opt(c + 'x' + d, splitTxt(dr.n, c, d), c === dr.c && d === dr.d)).join('') + '</select></div>' +
       '</div><div class="frow">' +
-        '<div class="field"><label for="lsFmt">Games</label><select id="lsFmt">' + SETUP_FORMATS[formatKey(dr)].map((f, i) => opt(i, shapeGames(L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: f })) + ' games', i === dr.fi)).join('') + '</select></div>' +
+        '<div class="field"><label for="lsFmt">Games</label><select id="lsFmt">' + SETUP_FORMATS[formatKey(dr)].map((f, i) => opt(i, shapeGames(L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: f })) + ' games · ' + fmtTxt(f, dr), i === dr.fi)).join('') + '</select></div>' +
         '<div class="field"><label for="lsPo">Playoffs</label><select id="lsPo">' + (SETUP_PLAYOFFS[cs] || [4]).map(k => opt(k, 'Top ' + k, k === dr.spots)).join('') + '</select></div>' +
       '</div>' +
       (cs === 15 && dr.spots === 8 ? '<label class="lscheck"><input type="checkbox" id="lsPi"' + (dr.playIn ? ' checked' : '') + '> Play-in for seeds 7 to 10</label>' : '') +
