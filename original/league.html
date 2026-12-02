@@ -4429,7 +4429,7 @@ const E = (() => {
     const sel = (id, v) => '<select id="' + id + '" class="esel">' + faces.concat(faces.includes(v) ? [] : [v]).map(f => '<option value="' + f + '"' + (f === v ? ' selected' : '') + '>' + f + '</option>').join('') + '</select>';
     let a = 0, h = 0;
     const rows = S.sheet.edit.map((r, i) => { a += r[0]; h += r[1]; const c = g.calls.filter(x => x.r === i).map(x => (x.s === 'a' ? 'A' : 'H') + (x.t === 'o' ? '·off' : '·def')).join(' '); return '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + L.perLabel(L.periodOf(i, D.ru).per) + ' ' + L.clockAfter(i, D.ru) + (c ? ' <small class="muted">' + c + '</small>' : '') + '</td><td>' + sel('ea' + i, r[0]) + '</td><td>' + sel('eh' + i, r[1]) + '</td></tr>'; }).join('');
-    return '<div class="editbox"><div class="ehead"><span>Editing the rolls</span>' + tip('<span class="note">Change any roll, then Save.</span>') + '</div>' +
+    return '<div class="editbox"><div class="ehead"><span>Editing the roll log</span>' + tip('<span class="note">Change any roll, then Save.</span>') + '</div>' +
       '<div class="rlog" style="max-height:none"><table class="tbl"><tr><th class="l">#</th><th class="l">Clock</th><th>' + esc(sname(g.a)) + '</th><th>' + esc(sname(g.h)) + '</th></tr>' + rows + '</table></div>' +
       '<div class="eacts"><button type="button" class="btn" data-act="eadd">Add roll</button><button type="button" class="btn" data-act="edrop"' + (S.sheet.edit.length ? '' : ' disabled') + '>Remove last roll</button><span style="flex:1"></span><button type="button" class="btn" data-act="ecancel">Cancel</button><button type="button" class="btn primary" data-act="esave">Save</button></div></div>';
   }
@@ -4557,6 +4557,15 @@ const E = (() => {
       '<div><small>Lead changes</small><strong>' + st.lc + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.a)) + '</small><strong>' + st.bigA + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.h)) + '</small><strong>' + st.bigH + '</strong></div></div></section>' + series;   // with the season (or playoff) series under it
     if (st.final && !S.sheet.edit) {
       main += gameStatsPanel(gg, st) + flowChart(gg, st);
+    }
+    if (st.n && !S.sheet.edit) {
+      let a = 0, h = 0;
+      const lines = gg.rolls.map((r, i) => {
+        a += r[0]; h += r[1];
+        const cs = gg.calls.filter(c => c.r === i).map(c => '<span class="ctag ' + c.s + '">' + (c.s === 'a' ? 'A' : 'H') + ' ' + (c.t === 'o' ? 'off' : 'def') + '</span>').join('');
+        return '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + L.perLabel(L.periodOf(i, D.ru).per) + ' ' + L.clockAfter(i, D.ru) + cs + '</td><td>+' + r[0] + '</td><td>+' + r[1] + '</td><td><strong>' + a + '–' + h + '</strong></td></tr>';
+      }).reverse().join('');
+      main += '<details class="matchup-panel roll-details"><summary>Roll log<span>' + st.n + ' rolls</span></summary><div class="rlog"><table class="tbl"><tr><th class="l">#</th><th class="l">Clock</th><th>' + esc(sname(gg.a)) + '</th><th>' + esc(sname(gg.h)) + '</th><th>Score</th></tr>' + lines + '</table></div></details>';
     }
     body += '<div class="game-layout' + (S.sheet.edit ? ' is-editing' : '') + '"><div class="game-main">' + main + '</div>' + (S.sheet.edit ? '' : '<aside class="game-aside">' + aside + '</aside>') + '</div>';
     const canEdit = D.cur && st.final && !S.sheet.edit;
