@@ -3792,6 +3792,8 @@ const E = (() => {
     '24:2x3': [{ div: 4, same: 2, other: 2 }, { div: 6, same: 2, other: 2 }, { div: 6, same: 4, other: 2 }],
     '30:2x3': [{ div: 4, same: 2, other: 2 }, { div: 5, same: 3, other: 2 }],
   };
+  // the season length picked when you choose a size and layout
+  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 36, '10:2x0': 30, '15:0x3': 50, '20:2x0': 56, '24:2x3': 52, '30:2x3': 80 };
   const SETUP_PLAYOFFS = { 5: [4], 10: [4, 6, 8], 12: [6, 8], 15: [6, 8] };   // by players per conference
   function shapeGames(sh) {
     const C = Math.max(1, sh.c), conf = sh.n / C, div = sh.d ? conf / sh.d : 0, f = sh.format;
@@ -3815,7 +3817,7 @@ const E = (() => {
     const splits = SETUP_SPLITS[dr.n] || SETUP_SPLITS[30];
     if (!splits.some(([c, d]) => c === dr.c && d === dr.d)) [dr.c, dr.d] = splits[0];
     const fl = SETUP_FORMATS[formatKey(dr)];
-    if (!(dr.fi >= 0 && dr.fi < fl.length)) dr.fi = 0;
+    if (!(dr.fi >= 0 && dr.fi < fl.length)) { const want = SETUP_DEFAULT_GAMES[formatKey(dr)]; dr.fi = Math.max(0, fl.findIndex(fm => shapeGames(L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: fm })) === want)); }
     const cs = dr.n / Math.max(1, dr.c), pl = SETUP_PLAYOFFS[cs] || [4];
     if (!pl.includes(dr.spots)) dr.spots = pl[0];
     if (!(cs === 15 && dr.spots === 8)) dr.playIn = false;
@@ -3827,7 +3829,7 @@ const E = (() => {
       const sh = L.normShape(S.cfg.shape || S.season.shape);
       const fl = SETUP_FORMATS[formatKey(sh)] || [];
       const fi = fl.findIndex(f => (f.div || 0) === sh.format.div && (f.same || 1) === sh.format.same && (f.other || 0) === sh.format.other);
-      S.lsDraft = { n: sh.n, c: sh.c, d: sh.d, fi: Math.max(0, fi), spots: sh.playoffs.spots, playIn: sh.playoffs.playIn };
+      S.lsDraft = { n: sh.n, c: sh.c, d: sh.d, fi, spots: sh.playoffs.spots, playIn: sh.playoffs.playIn };   // a length no longer offered: the default
     }
     return normDraft(S.lsDraft);
   }
@@ -4993,8 +4995,8 @@ const E = (() => {
   document.addEventListener('change', e => {
     if (e.target && /^ls(N|Split|Fmt|Po|Pi)$/.test(e.target.id)) {   // League setup choices
       const dr = setupDraft(), v = e.target.value;
-      if (e.target.id === 'lsN') dr.n = +v;
-      if (e.target.id === 'lsSplit') { const [c, d] = v.split('x').map(Number); dr.c = c; dr.d = d; }
+      if (e.target.id === 'lsN') { dr.n = +v; dr.fi = -1; }   // a new size or layout starts on its default season length
+      if (e.target.id === 'lsSplit') { const [c, d] = v.split('x').map(Number); dr.c = c; dr.d = d; dr.fi = -1; }
       if (e.target.id === 'lsFmt') dr.fi = +v;
       if (e.target.id === 'lsPo') dr.spots = +v;
       if (e.target.id === 'lsPi') dr.playIn = e.target.checked;
