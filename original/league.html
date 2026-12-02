@@ -636,6 +636,8 @@ html[data-design="chalk"] .board .big{font-weight:400}
 .ls-ser{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px}
 .board .side-name{display:flex;align-items:center;gap:8px;min-width:0}.board .side.r .side-name{justify-content:flex-end}.board .side-name .teamlink{min-width:0;flex:0 1 auto;width:auto;display:inline-block}.scoreboard .side.r .side-name .teamlink{margin-left:0}
 
+.teamlink .name-ser,b .name-ser,.gname .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;margin-right:6px;vertical-align:1px;display:inline-grid}
+.board .side-name .name-ser{min-width:24px;height:24px;font-size:14px;margin:0}
 .mid-ser{margin-top:8px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .name-ser{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--accent-ink);border:0;font-family:var(--f-num);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .ls-ser small{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -2928,9 +2930,11 @@ const E = (() => {
   /* ---------- rendering helpers ---------- */
   const confName = c => (L.confCount() > 1 ? esc(S.cfg.confNames[c] || (c ? 'West' : 'East')) : esc(S.cfg.leagueName));
   const divName = d => esc(S.cfg.divNames[d] || 'Division ' + (d + 1));
+  // a seed, as a small colored chip in front of a name (playoff games, series, bracket)
+  const seedChip = n => '<span class="name-ser" title="Seed">' + n + '</span>';
   function teamLabel(p, g) {
     const sd = g && g.type !== 'reg' ? (g.type === 'playin' ? origSeed(p) : seedOf(p)) : null;
-    return (sd ? '(' + sd + ') ' : '') + esc(pname(p));
+    return (sd ? seedChip(sd) : '') + esc(pname(p));
   }
   const teamLink = (p, g) => '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + teamLabel(p, g) + '</button>';
   // what kind of game: Division, Conference or Interconference (in the playoffs, the conference)
@@ -3133,7 +3137,7 @@ const E = (() => {
     const [hi, lo] = knownSides(id), bo = idBo(id);
     const homeHi = bo === 1 || L.homeFor({ hi: 'H', lo: 'L', bo }, no) === 'H';
     const away = homeHi ? lo : hi, home = homeHi ? hi : lo;
-    const team = x => '<div class="gteam"><div class="gname"><b>' + (x ? esc(pname(x.p)) : 'TBD') + '</b><small>' + (x ? (x.seed ? x.seed + ' seed · ' : '') + rec(D.rows, x.p) : '&nbsp;') + '</small></div><span class="sc up">–</span></div>';
+    const team = x => '<div class="gteam"><div class="gname"><b>' + (x ? (x.seed ? seedChip(x.seed) : '') + esc(pname(x.p)) : 'TBD') + '</b><small>' + (x ? rec(D.rows, x.p) : '&nbsp;') + '</small></div><span class="sc up">–</span></div>';
     return '<article class="gcard" data-act="series" data-sid="' + id + '" data-n="' + D.season.n + '" tabindex="0" role="button" aria-label="Preview ' + esc(idTitle(id)) + '">' +
       '<div class="gtop"><span class="gst">Upcoming</span><span class="gmeta">' + esc(idTitle(id)) + '</span></div>' +
       '<div class="gbody">' + team(away) + team(home) + '<div class="gfoot">' + (bo > 1 ? 'Game ' + no + (no > L.winsNeeded(bo) ? ' · If necessary' : '') : id.startsWith('pi78') ? '7 vs 8 · winner is the 7 seed' : id.startsWith('pi910') ? '9 vs 10 · loser is eliminated' : id.startsWith('pi8') ? 'For the 8 seed' : 'Single game') + '</div></div></article>';
@@ -3353,7 +3357,7 @@ const E = (() => {
   function renderSeriesPreview(host, id, plan) {
     document.body.style.overflow = 'hidden';
     const sides = knownSides(id), bo = idBo(id), need = L.winsNeeded(bo), [hi, lo] = sides;
-    const side = (x, r) => '<div class="side' + (r ? ' r' : '') + '"><b>' + (x ? (x.seed ? '(' + x.seed + ') ' : '') + esc(pname(x.p)) : 'TBD') + '</b><small>' + (x ? rec(D.rows, x.p) + ' reg' : '&nbsp;') + '</small><div class="big">0</div></div>';
+    const side = (x, r) => '<div class="side' + (r ? ' r' : '') + '"><b>' + (x ? (x.seed ? seedChip(x.seed) : '') + esc(pname(x.p)) : 'TBD') + '</b><small>' + (x ? rec(D.rows, x.p) + ' reg' : '&nbsp;') + '</small><div class="big">0</div></div>';
     let body = '<div class="board">' + side(hi) + '<div class="mid">' + (bo === 1 ? 'Single game' : 'Best of ' + bo) + '</div>' + side(lo, true) + '</div>';
     body += '<div class="sstat big2">' + (hi && lo ? 'Not started' : 'Matchup to be decided') + '</div>';
     const ds = plan.days[id] || [];
@@ -3379,7 +3383,7 @@ const E = (() => {
     const inf = seriesInfo(D, x);
     const gs = inf.games.slice().sort((u, v) => u.no - v.no || u.day - v.day);
     const need = L.winsNeeded(x.bo);
-    const side = (p, w, r) => '<div class="side' + (r ? ' r' : '') + '"><b>' + (seedIn(x, p) ? '(' + seedIn(x, p) + ') ' : '') + esc(pname(p)) + '</b><small>' + rec(D.rows, p) + ' reg</small><div class="big">' + w + '</div></div>';
+    const side = (p, w, r) => '<div class="side' + (r ? ' r' : '') + '"><b>' + (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + esc(pname(p)) + '</b><small>' + rec(D.rows, p) + ' reg</small><div class="big">' + w + '</div></div>';
     let body = '<div class="board">' + side(x.hi, inf.wh) + '<div class="mid">' + (x.bo === 1 ? 'Single game' : 'Best of ' + x.bo) + (inf.done ? '<br>Final' : '') + '</div>' + side(x.lo, inf.wl, true) + '</div>';
     body += '<div class="sstat big2">' + seriesText(x, inf) + '</div>';
     // games list
