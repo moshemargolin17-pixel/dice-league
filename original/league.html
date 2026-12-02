@@ -824,6 +824,7 @@ html[data-design="chalk"] .board .big{font-weight:400}
 .scoreboard .side.r .teamlink{margin-left:auto}
 .game-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(260px,1fr);gap:18px;align-items:stretch}
 .game-main>:last-child,.game-aside>:last-child{flex-grow:1}
+.game-main>.roll-details{flex-grow:0}.game-main>.flow:has(+ .roll-details){flex-grow:1}
 .game-layout:has(.roll-details[open]) .game-aside>:last-child{flex-grow:0}
 .game-layout:has(.roll-details[open]){align-items:start}
 .startgame{white-space:nowrap}
