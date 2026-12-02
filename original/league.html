@@ -3445,7 +3445,7 @@ const E = (() => {
   // and one row per game: the higher seed's score on the left, the game in the middle, the lower seed's on the right
   function seriesMatchups(g, x) {
     const inf = seriesInfo(D, x), gs = inf.games.slice().sort((u, v) => u.no - v.no), need = L.winsNeeded(x.bo);
-    const who = (p, r) => '<span class="smwho' + (r ? ' r' : '') + '">' + (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + esc(sname(p)) + '</span>';
+    const who = (p, r) => '<span class="smwho' + (r ? ' r' : '') + '">' + (r ? (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + esc(sname(p)) : esc(sname(p)) + (seedIn(x, p) ? seedChip(seedIn(x, p)) : '')) + '</span>';
     const rows = [];
     for (let no = 1; no <= x.bo; no++) {
       const z = x.bo === 1 ? gs[0] : gs.find(q => q.no === no);
@@ -4512,7 +4512,7 @@ const E = (() => {
     const nameLink = p => '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
     const serLine = (() => { if (!si0) return ''; const a = si0.wh, b = si0.wl, need = L.winsNeeded(x.bo), lead = a > b ? x.hi : x.lo;
       return Math.max(a, b) >= need ? esc(sname(lead)) + ' wins ' + Math.max(a, b) + '–' + Math.min(a, b) : a === b ? 'Series tied ' + a + '–' + b : esc(sname(lead)) + ' leads ' + Math.max(a, b) + '–' + Math.min(a, b); })();
-    let body = '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + serChip(gg.a) + nameLink(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small><div class="big">' + st.a + '</div></div>' +
+    let body = '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + nameLink(gg.a) + serChip(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small><div class="big">' + st.a + '</div></div>' +
       '<div class="mid">' + (!st.n && onToday(gg) && !gameStarted(gg) ? '<button type="button" class="btn primary startgame" data-act="startgame">Start Game</button>' : '<span class="mid-st">' + esc(st.n ? (st.final ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') : st.label) : gameStarted(gg) ? 'Tip-off' : (tipsOn() ? 'Not started' : '')) + '</span>') +
       // series wins as of this game, each on its player's side: away left, home right
       (serLine ? '<div class="mid-ser">' + serLine + '</div>' : '') +
