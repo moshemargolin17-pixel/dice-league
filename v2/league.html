@@ -3988,7 +3988,7 @@ const E = (() => {
 
   /* ---------- League setup: players, conferences and divisions, games, playoffs ---------- */
   const SETUP_SIZES = [5, 10, 15, 20, 24, 30];
-  const SETUP_SPLITS = { 5: [[0, 0]], 10: [[2, 0], [0, 0]], 15: [[0, 3]], 20: [[2, 0]], 24: [[2, 3]], 30: [[2, 3]] };
+  const SETUP_SPLITS = { 5: [[0, 0]], 10: [[2, 0], [0, 0]], 15: [[0, 3]], 20: [[2, 0], [2, 2]], 24: [[2, 3]], 30: [[2, 3]] };
   // games: how many times you play each division rival / the rest of your conference / the other conference.
   // The even ones (every pair meets an even number of times) split home and away evenly. Listed shortest season first.
   const SETUP_FORMATS = {
@@ -3997,11 +3997,12 @@ const E = (() => {
     '10:0x0': [{ same: 2 }, { same: 4 }],
     '15:0x3': [{ div: 4, same: 2 }, { div: 5, same: 3 }],
     '20:2x0': [{ same: 2, other: 2 }, { same: 4, other: 2 }, { same: 6, other: 2 }],
+    '20:2x2': [{ div: 5, same: 4, other: 2 }, { div: 5, same: 4, other: 3 }],   // 2 divisions of 5 in each conference
     '24:2x3': [{ div: 4, same: 2, other: 2 }, { div: 6, same: 2, other: 2 }, { div: 6, same: 4, other: 2 }],
     '30:2x3': [{ div: 4, same: 2, other: 2 }, { div: 5, same: 3, other: 2 }],
   };
   // the season length picked when you choose a size and layout
-  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 36, '10:2x0': 30, '15:0x3': 50, '20:2x0': 56, '24:2x3': 52, '30:2x3': 80 };
+  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 36, '10:2x0': 30, '15:0x3': 50, '20:2x0': 56, '20:2x2': 60, '24:2x3': 52, '30:2x3': 80 };
   const SETUP_PLAYOFFS = { 5: [4], 10: [4, 6, 8], 12: [6, 8], 15: [6, 8] };   // by players per conference
   function shapeGames(sh) {
     const C = Math.max(1, sh.c), conf = sh.n / C, div = sh.d ? conf / sh.d : 0, f = sh.format;
