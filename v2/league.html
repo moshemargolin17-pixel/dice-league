@@ -3656,7 +3656,7 @@ const E = (() => {
       const info = fin ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') : st.live || st.n ? 'Live' : 'Day ' + z.day;
       rows.push('<button type="button" class="smrow' + (z.id === g.id ? ' on' : '') + '" data-act="game" data-n="' + D.season.n + '" data-id="' + z.id + '">' + cell(x.hi) + '<span class="smmid"><b>' + label + '</b><small>' + info + ' · at ' + esc(sname(z.h)) + '</small></span>' + cell(x.lo) + '</button>');
     }
-    return '<div class="smatch"><div class="smstat">' + seriesText(x, inf) + '</div><div class="smhead">' + who(x.hi) + '<span></span>' + who(x.lo, true) + '</div>' + rows.join('') +
+    return '<div class="smatch"><div class="smhead">' + who(x.hi) + '<span></span>' + who(x.lo, true) + '</div>' + rows.join('') +
       '<button type="button" class="linkbtn smlink" data-act="series" data-sid="' + x.id + '" data-n="' + D.season.n + '">Series overview</button></div>';
   }
   function seriesStrip(g, x) {
