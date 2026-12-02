@@ -699,6 +699,32 @@ html[data-design="chalk"] .board .big{font-weight:400}
 .smsc.w{color:var(--ink);font-weight:800}
 .smmid{display:flex;flex-direction:column;gap:2px;min-width:0}.smmid b{font-size:14px}.smmid small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smlink{align-self:center;margin-top:4px}
+/* series overview */
+.sheet.sxsheet{max-width:880px}
+.sxhero{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:22px 20px;border-radius:calc(var(--radius) + 2px);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--panel)),var(--panel-2));border:1px solid var(--line)}
+.sxside{display:flex;flex-direction:column;gap:4px;min-width:0}.sxside.r{align-items:flex-end;text-align:right}
+.sxname{display:flex;align-items:center;gap:8px;min-width:0;font:800 22px/1.15 var(--f-display)}.sxname .teamlink{font:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sxname .name-ser{min-width:26px;height:26px;font-size:14px;margin:0}
+.sxside small{color:var(--muted);font-size:12.5px}
+.sxwins{font:800 64px/1 var(--f-num);font-variant-numeric:tabular-nums;color:var(--ink);margin-top:6px}
+.sxside.lost .sxwins,.sxside.lost .sxname{opacity:.45}.sxside.won .sxwins{color:var(--accent)}
+.sxdots{display:flex;gap:6px;margin-top:6px}.sxdots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--accent);opacity:.5}.sxdots i.on{background:var(--accent);opacity:1}
+.sxmid{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.sxbo{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sxpill{display:inline-block;padding:8px 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-weight:800;font-size:15px;white-space:nowrap}
+.sxpill.done{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.sxsec{display:flex;flex-direction:column;gap:8px}
+.sxhead{display:grid;grid-template-columns:1fr 2fr 1fr;padding:0 14px;font-size:13px;font-weight:700;color:var(--muted)}.sxhead span{display:flex;align-items:center;gap:6px}.sxhead .r{justify-content:flex-end}.sxhead .name-ser{margin:0}
+.sxlist{display:flex;flex-direction:column;gap:8px}
+.sxrow{appearance:none;font:inherit;color:var(--ink);width:100%;display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;gap:8px;padding:14px;border-radius:calc(var(--radius) - 2px);background:var(--panel-2);border:1px solid var(--line);cursor:pointer;text-align:center;transition:transform .12s,border-color .12s}
+.sxrow:hover{border-color:var(--accent);transform:translateY(-1px)}.sxrow.off{cursor:default;opacity:.6}.sxrow.off:hover{transform:none;border-color:var(--line)}
+.sxsc{font:700 26px/1 var(--f-num);font-variant-numeric:tabular-nums;color:var(--muted)}.sxrow .sxsc:first-child{text-align:left}.sxrow .sxsc:last-child{text-align:right}.sxsc.w{color:var(--ink);font-weight:800}
+.sxmidc{display:flex;flex-direction:column;gap:3px;min-width:0}.sxmidc b{font-size:14.5px}.sxmidc small{font-size:12.5px;color:var(--muted)}
+.sxbar{padding:14px;border-radius:calc(var(--radius) - 2px);background:var(--panel-2);border:1px solid var(--line)}
+.sxbarh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.sxbarh b{font:800 24px/1 var(--f-num)}.sxbarh small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sxtrack{display:flex;height:10px;border-radius:999px;overflow:hidden;gap:3px}.sxtrack i:first-child{background:var(--accent)}.sxtrack i:last-child{background:color-mix(in srgb,var(--accent) 30%,var(--panel))}
+@media (max-width:560px){.sxhero{grid-template-columns:1fr 1fr;padding:16px}.sxmid{grid-column:1/-1;grid-row:2}.sxwins{font-size:48px}.sxname{font-size:18px}.sxsc{font-size:22px}}
+
 .mid-ser{margin-top:8px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .name-ser{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--accent-ink);border:0;font-family:var(--f-num);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .ls-ser small{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -803,7 +829,7 @@ html[data-design="chalk"] .board .big{font-weight:400}
 /* game screen: the season series lists every game, top to bottom */
 .game-aside .season-series .sarrow,.game-aside .post-series .sarrow{display:none}
 .game-aside .season-series .schips,.game-aside .post-series .schips{flex-direction:column;overflow:visible;gap:6px}
-.sertabs{margin-bottom:12px}
+.sertabs{margin-bottom:12px;display:flex!important;width:100%;flex-wrap:nowrap;gap:0}.sertabs button{flex:1 1 0!important;min-width:0}.sertabs button + button{border-left:1px solid var(--line);border-top-left-radius:0;border-bottom-left-radius:0}.sertabs button:has(+ button){border-top-right-radius:0;border-bottom-right-radius:0}
 .post-series .season-series{padding:0;border:0;box-shadow:none;background:none}
 .game-aside .post-series .schip{flex:none!important;width:100%;min-width:0!important;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;text-align:left;padding:14px 16px;min-height:54px}
 .game-aside .post-series .schip b{font-size:15px}
@@ -3602,38 +3628,44 @@ const E = (() => {
     const inf = seriesInfo(D, x);
     const gs = inf.games.slice().sort((u, v) => u.no - v.no || u.day - v.day);
     const need = L.winsNeeded(x.bo);
-    const side = (p, w, r) => '<div class="side' + (r ? ' r' : '') + '"><b>' + (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + esc(pname(p)) + '</b><small>' + rec(D.rows, p) + ' reg</small><div class="big">' + w + '</div></div>';
-    let body = '<div class="board">' + side(x.hi, inf.wh) + '<div class="mid">' + (x.bo === 1 ? 'Single game' : 'Best of ' + x.bo) + (inf.done ? '<br>Final' : '') + '</div>' + side(x.lo, inf.wl, true) + '</div>';
-    body += '<div class="sstat big2">' + seriesText(x, inf) + '</div>';
-    // games list
+    // the hero: both players big, their series wins with a dot for each win needed, and where the series stands
+    const dots = w => '<span class="sxdots">' + Array.from({ length: need }, (_, k) => '<i' + (k < w ? ' class="on"' : '') + '></i>').join('') + '</span>';
+    const hero = (p, w, r) => { const won = inf.done && inf.winner === p, lost = inf.done && inf.loser === p;
+      return '<div class="sxside' + (r ? ' r' : '') + (won ? ' won' : '') + (lost ? ' lost' : '') + '"><div class="sxname">' + (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button></div>' +
+        '<small>' + rec(D.rows, p) + ' regular season</small><div class="sxwins">' + w + '</div>' + (x.bo > 1 ? dots(w) : '') + '</div>'; };
+    let body = '<div class="sxhero">' + hero(x.hi, inf.wh) + '<div class="sxmid"><span class="sxbo">' + (x.bo === 1 ? 'Single game' : 'Best of ' + x.bo) + '</span><span class="sxpill' + (inf.done ? ' done' : '') + '">' + seriesText(x, inf) + '</span></div>' + hero(x.lo, inf.wl, true) + '</div>';
+    // games: the higher seed's score on the left, the lower seed's on the right, the game in the middle
     const rows = [];
     for (let no = 1; no <= x.bo; no++) {
       const g = gs.find(z => z.no === no) || (x.bo === 1 ? gs[0] : null);
-      const homeP = x.bo === 1 ? x.hi : L.homeFor(x, no);
-      if (!g) { const sure = no <= need + Math.min(inf.wh, inf.wl); rows.push('<div class="srow off"><span class="sno">' + (x.bo > 1 ? 'Game ' + no : 'Game') + '</span><span class="muted">' + (inf.done ? 'Not necessary' : sure ? 'Upcoming' : 'If necessary') + ' · at ' + esc(sname(homeP)) + '</span><span></span></div>'); continue; }
-      const st = g.st;
-      const res = st.final ? '<b>' + esc(sname(st.h > st.a ? g.h : g.a)) + '</b> ' + Math.max(st.a, st.h) + '–' + Math.min(st.a, st.h) + (st.ot ? ' (' + (st.ot === 1 ? 'OT' : st.ot + 'OT') + ')' : '') : st.live ? '<span class="livetxt">Live ' + st.a + '–' + st.h + ' · ' + esc(st.short) + '</span>' : '<span class="muted">Upcoming</span>';
-      // series score after each finished game instead of the day
-      rows.push('<button type="button" class="srow" data-act="game" data-n="' + D.season.n + '" data-id="' + g.id + '"><span class="sno">' + (x.bo > 1 ? 'Game ' + no : 'Game') + '</span><span>' + esc(sname(g.a)) + ' @ ' + esc(sname(g.h)) + (st.final && x.bo > 1 ? ' · <span class="muted">' + seriesText(x, seriesAt(x, g)) + '</span>' : '') + '</span><span>' + res + '</span></button>');
+      const homeP = x.bo === 1 ? x.hi : L.homeFor(x, no), label = x.bo > 1 ? 'Game ' + no : 'Game';
+      if (!g) { const sure = no <= need + Math.min(inf.wh, inf.wl);
+        rows.push('<div class="sxrow off"><span class="sxsc"></span><span class="sxmidc"><b>' + label + '</b><small>' + (inf.done ? 'Not needed' : sure ? 'Upcoming' : 'If necessary') + ' · at ' + esc(sname(homeP)) + '</small></span><span class="sxsc"></span></div>'); continue; }
+      const st = g.st, sc = p => (g.h === p ? st.h : st.a), fin = st.final, wP = fin ? (st.h > st.a ? g.h : g.a) : null;
+      const cell = p => '<span class="sxsc' + (fin ? (wP === p ? ' w' : ' l') : '') + '">' + (fin || st.n ? sc(p) : '') + '</span>';
+      const info = fin ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') + (x.bo > 1 ? ' · ' + seriesText(x, seriesAt(x, g)) : '') : st.live || st.n ? '<span class="livetxt">Live</span>' : 'Day ' + g.day;
+      rows.push('<button type="button" class="sxrow" data-act="game" data-n="' + D.season.n + '" data-id="' + g.id + '">' + cell(x.hi) + '<span class="sxmidc"><b>' + label + ' · at ' + esc(sname(g.h)) + '</b><small>' + info + '</small></span>' + cell(x.lo) + '</button>');
     }
-    body += '<div><h3 class="h3" style="margin-bottom:6px">Games</h3><div class="slist">' + rows.join('') + '</div>' + (x.bo > 1 ? '<div class="note" style="margin-top:6px">' + esc(sname(x.hi)) + ' has home court: games ' + (x.bo === 5 ? '1, 2 and 5' : '1, 2, 5 and 7') + '.</div>' : '') + '</div>';
-    // series stats
+    const nm = p => (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + esc(sname(p));
+    body += '<div class="sxsec"><h3 class="h3">Games</h3><div class="sxhead"><span>' + nm(x.hi) + '</span><span></span><span class="r">' + nm(x.lo) + '</span></div><div class="sxlist">' + rows.join('') + '</div>' +
+      (x.bo > 1 ? '<div class="note" style="margin-top:8px">' + esc(sname(x.hi)) + ' has home court: games ' + (x.bo === 5 ? '1, 2 and 5' : '1, 2, 5 and 7') + '.</div>' : '') + '</div>';
+    // series stats: points per game as a tug-of-war bar, the differential, and their regular season
     const fin = gs.filter(g => g.st.final);
-    // their regular-season series, shown from the start of the playoff series
     const rs = (D.reg || []).filter(g => g.st.final && ((g.a === x.hi && g.h === x.lo) || (g.a === x.lo && g.h === x.hi)));
     const rw = p => rs.filter(g => (g.st.h > g.st.a ? g.h : g.a) === p).length, rh = rw(x.hi), rl = rw(x.lo);
     const rsTxt = !rs.length ? 'Didn’t meet' : rh === rl ? 'Tied ' + rh + '–' + rl : esc(sname(rh > rl ? x.hi : x.lo)) + ' ' + Math.max(rh, rl) + '–' + Math.min(rh, rl);
     if (fin.length || rs.length) {
       const pts = p => fin.reduce((s2, g) => s2 + (g.h === p ? g.st.h : g.st.a), 0);
-      // one box: whoever is ahead on points per game, by how much ("P4 +4.5"), or Even
-      const difTxt = () => { const d = (pts(x.hi) - pts(x.lo)) / fin.length; return Math.abs(d) < 0.05 ? 'Even' : esc(sname(d > 0 ? x.hi : x.lo)) + ' +' + Math.abs(d).toFixed(1); };
-      body += '<div><h3 class="h3" style="margin-bottom:6px">Series stats</h3><div class="mini">' +
-        (fin.length ? mini('Points / game · ' + esc(sname(x.hi)), (pts(x.hi) / fin.length).toFixed(1)) + mini('Points / game · ' + esc(sname(x.lo)), (pts(x.lo) / fin.length).toFixed(1)) +
-        mini('Differential', difTxt()) : '') +
-        mini('Regular season series', rsTxt) + '</div></div>';
+      let stats = '';
+      if (fin.length) {
+        const a = pts(x.hi) / fin.length, b = pts(x.lo) / fin.length, d = a - b, pa = a + b ? Math.round(a / (a + b) * 100) : 50;
+        stats += '<div class="sxbar"><div class="sxbarh"><b>' + a.toFixed(1) + '</b><small>Points per game</small><b>' + b.toFixed(1) + '</b></div><div class="sxtrack"><i style="width:' + pa + '%"></i><i style="width:' + (100 - pa) + '%"></i></div></div>';
+        stats += '<div class="mini">' + mini('Differential', Math.abs(d) < 0.05 ? 'Even' : esc(sname(d > 0 ? x.hi : x.lo)) + ' +' + Math.abs(d).toFixed(1)) + mini('Regular season series', rsTxt) + '</div>';
+      } else stats += '<div class="mini">' + mini('Regular season series', rsTxt) + '</div>';
+      body += '<div class="sxsec"><h3 class="h3">Series stats</h3>' + stats + '</div>';
     }
     if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
-    host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet" role="dialog" aria-modal="true" aria-label="Series overview"><div class="shd"><strong>' + esc(roundName(x.round)) + (x.conf < 2 ? ' · ' + confName(x.conf) : '') + (D.cur ? '' : ' · Season ' + D.season.n) + '</strong><span class="shbtns"><button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
+    host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet sxsheet" role="dialog" aria-modal="true" aria-label="Series overview"><div class="shd"><strong>' + esc(roundName(x.round)) + (x.conf < 2 ? ' · ' + confName(x.conf) : '') + (D.cur ? '' : ' · Season ' + D.season.n) + '</strong><span class="shbtns"><button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
     cleanHints(host);
   }
   // series strip under a playoff game's scoreboard (NBA.com style)
