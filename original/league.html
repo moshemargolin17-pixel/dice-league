@@ -639,6 +639,18 @@ html[data-design="chalk"] .board .big{font-weight:400}
 .teamlink .name-ser,b .name-ser,.gname .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;margin-right:6px;vertical-align:1px;display:inline-grid}
 .board .side-name .name-ser{min-width:24px;height:24px;font-size:14px;margin:0}
 .tbl .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;display:inline-grid}.tbl td:not(:first-child) .name-ser{margin-left:6px}
+.smatch{display:flex;flex-direction:column;gap:6px}
+.smstat{font:800 24px/1.15 var(--f-display);text-align:center;margin:2px 0 8px}
+.smhead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:13px;font-weight:700;color:var(--muted);padding:0 12px}
+.smwho{display:flex;align-items:center;gap:6px;min-width:0}.smwho.r{justify-content:flex-end}.smwho .name-ser{margin:0!important}
+.smrow{appearance:none;font:inherit;color:var(--ink);text-align:center;display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;gap:8px;padding:10px 12px;background:var(--panel-2);border:1px solid var(--line);border-radius:calc(var(--radius) - 2px);cursor:pointer;width:100%}
+.smrow:hover{border-color:var(--accent)}.smrow.on{border:2px solid var(--accent);padding:9px 11px}
+.smrow.off{cursor:default;opacity:.65}
+.smsc{font-family:var(--f-num);font-variant-numeric:tabular-nums;font-size:20px;font-weight:600;color:var(--muted)}
+.smrow .smsc:first-child{text-align:left}.smrow .smsc:last-child{text-align:right}
+.smsc.w{color:var(--ink);font-weight:800}
+.smmid{display:flex;flex-direction:column;gap:2px;min-width:0}.smmid b{font-size:14px}.smmid small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smlink{align-self:center;margin-top:4px}
 .mid-ser{margin-top:8px;font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
 .name-ser{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;background:var(--accent);color:var(--accent-ink);border:0;font-family:var(--f-num);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .ls-ser small{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -3421,6 +3433,28 @@ const E = (() => {
     cleanHints(host);
   }
   // series strip under a playoff game's scoreboard (NBA.com style)
+  // ESPN-style matchups for a playoff game's side panel: the series result big at the top, the two players as columns,
+  // and one row per game: the higher seed's score on the left, the game in the middle, the lower seed's on the right
+  function seriesMatchups(g, x) {
+    const inf = seriesInfo(D, x), gs = inf.games.slice().sort((u, v) => u.no - v.no), need = L.winsNeeded(x.bo);
+    const who = (p, r) => '<span class="smwho' + (r ? ' r' : '') + '">' + (r ? esc(sname(p)) + (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') : (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + esc(sname(p))) + '</span>';
+    const rows = [];
+    for (let no = 1; no <= x.bo; no++) {
+      const z = x.bo === 1 ? gs[0] : gs.find(q => q.no === no);
+      const label = x.bo > 1 ? 'Game ' + no : 'Game';
+      if (!z) {
+        const sure = no <= need + Math.min(inf.wh, inf.wl);
+        rows.push('<div class="smrow off"><span class="smsc"></span><span class="smmid"><b>' + label + '</b><small>' + (inf.done ? 'Not needed' : sure ? 'Upcoming' : 'If necessary') + '</small></span><span class="smsc"></span></div>');
+        continue;
+      }
+      const st = z.st, sc = p => (z.h === p ? st.h : st.a), fin = st.final, wP = fin ? (st.h > st.a ? z.h : z.a) : null;
+      const cell = p => '<span class="smsc' + (fin ? (wP === p ? ' w' : ' l') : '') + '">' + (fin || st.live || st.n ? sc(p) : '') + '</span>';
+      const info = fin ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') : st.live || st.n ? 'Live' : 'Day ' + z.day;
+      rows.push('<button type="button" class="smrow' + (z.id === g.id ? ' on' : '') + '" data-act="game" data-n="' + D.season.n + '" data-id="' + z.id + '">' + cell(x.hi) + '<span class="smmid"><b>' + label + '</b><small>' + info + ' · at ' + esc(sname(z.h)) + '</small></span>' + cell(x.lo) + '</button>');
+    }
+    return '<div class="smatch"><div class="smstat">' + seriesText(x, inf) + '</div><div class="smhead">' + who(x.hi) + '<span></span>' + who(x.lo, true) + '</div>' + rows.join('') +
+      '<button type="button" class="linkbtn smlink" data-act="series" data-sid="' + x.id + '" data-n="' + D.season.n + '">Series overview</button></div>';
+  }
   function seriesStrip(g, x) {
     const inf = seriesInfo(D, x);
     const gs = inf.games.slice().sort((u, v) => u.no - v.no);
@@ -4493,7 +4527,7 @@ const E = (() => {
     const serTab = x && S.serTab && S.serTab.gid === gg.id ? S.serTab.v : 'po';
     const series = x
       ? '<section class="matchup-panel post-series"><div class="seg sm sertabs">' + [['po', 'Playoff series'], ['ss', 'Season series']].map(([k, l]) => '<button type="button" class="' + (serTab === k ? 'on' : '') + '" data-act="sertab" data-v="' + k + '">' + l + '</button>').join('') + '</div>' +
-        (serTab === 'po' ? '<h3 class="h3">' + (x.bo === 1 ? esc(roundName(x.round)) + ' · Single game' : esc(roundName(x.round)) + ' · Best of ' + x.bo) + '</h3>' + seriesStrip(gg, x) : seasonSeriesStrip(gg)) + '</section>'
+        (serTab === 'po' ? '<h3 class="h3">' + (x.bo === 1 ? esc(roundName(x.round)) + ' · Single game' : esc(roundName(x.round)) + ' · Best of ' + x.bo) + '</h3>' + seriesMatchups(gg, x) : seasonSeriesStrip(gg)) + '</section>'
       : '<section class="matchup-panel">' + seasonSeriesStrip(gg) + '</section>';
     let main = '', aside = series;
     if (S.sheet.edit) main += editBlock(gg);
