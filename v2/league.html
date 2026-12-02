@@ -700,6 +700,8 @@ html[data-design="chalk"] .board .big{font-weight:400}
 .smsc.w{color:var(--ink);font-weight:800}
 .smmid{display:flex;flex-direction:column;gap:2px;min-width:0}.smmid b{font-size:14px}.smmid small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .smlink{align-self:center;margin-top:4px}
+.smlist{display:flex;flex-direction:column;gap:6px}
+.game-aside.tight .smrow{padding:7px 12px}.game-aside.tight .smlist{gap:4px}.game-aside.tighter .smrow{padding:4px 10px}.game-aside.tighter .smsc{font-size:17px}.game-aside.tighter .smlist{gap:3px}
 /* series overview */
 .sheet.sxsheet{max-width:880px}
 .sxhero{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:22px 20px;border-radius:calc(var(--radius) + 2px);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--panel)),var(--panel-2));border:1px solid var(--line)}
@@ -3714,7 +3716,15 @@ const E = (() => {
     games.slice(0, upto + 1).forEach(z => { if (z.st.final) { if ((z.st.a > z.st.h ? z.a : z.h) === g.a) aw++; else hw++; } });
     const complete = upto === games.length - 1 && games.every(z => z.st.final);
     const status = aw === hw ? 'Tied ' + aw + '–' + hw : sname(aw > hw ? g.a : g.h) + (complete ? ' wins ' : ' leads ') + Math.max(aw, hw) + '–' + Math.min(aw, hw);
-    return '<section class="sstrip season-series"><h3 class="h3">Season series · ' + games.length + ' games</h3><div class="sstat">' + esc(status) + '</div><div class="schips-wrap"><button type="button" class="sarrow" data-act="sscroll" data-dir="-1" aria-label="Earlier games">‹</button><div class="schips">' + games.map((z, i) => '<button type="button" class="schip' + (z.id === g.id ? ' on' : '') + '" data-act="game" data-n="' + D.season.n + '" data-id="' + z.id + '"><span class="sgd">G' + (i + 1) + ' · Day ' + z.day + '</span><small>' + esc(sname(z.a)) + ' @ ' + esc(sname(z.h)) + '</small>' + (z.st.final ? '<b class="sgs">' + z.st.a + '–' + z.st.h + '</b>' : '<small>' + (z.st.live ? z.st.a + '–' + z.st.h : '') + '</small>') + '</button>').join('') + '</div><button type="button" class="sarrow" data-act="sscroll" data-dir="1" aria-label="Later games">›</button></div></section>';
+    // the same style as the playoff matchups: this game's away player on the left, home on the right, one row per game
+    const who = (p, r) => '<span class="smwho' + (r ? ' r' : '') + '">' + esc(sname(p)) + '</span>';
+    const rows = games.map((z, k) => {
+      const st = z.st, sc = p => (z.h === p ? st.h : st.a), fin = st.final, wP = fin ? (st.h > st.a ? z.h : z.a) : null;
+      const cell = p => '<span class="smsc' + (fin ? (wP === p ? ' w' : ' l') : '') + '">' + (fin || st.n ? sc(p) : '') + '</span>';
+      const info = (fin ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') : st.live || st.n ? 'Live' : 'Day ' + z.day) + ' · at ' + esc(sname(z.h));
+      return '<button type="button" class="smrow' + (z.id === g.id ? ' on' : '') + '" data-act="game" data-n="' + D.season.n + '" data-id="' + z.id + '">' + cell(g.a) + '<span class="smmid"><b>Game ' + (k + 1) + '</b><small>' + info + '</small></span>' + cell(g.h) + '</button>';
+    });
+    return '<section class="sstrip season-series"><h3 class="h3">Season series · ' + games.length + ' games</h3><div class="smatch"><div class="smnow">' + esc(status) + '</div><div class="smhead">' + who(g.a) + '<span></span>' + who(g.h, true) + '</div><div class="smlist">' + rows.join('') + '</div></div></section>';
   }
 
   function viewTeams() {
@@ -5360,10 +5370,10 @@ const E = (() => {
   // the series beside a game never makes that side longer: its rows get more compact to fit the space next to the game (never a scroll)
   function seriesFit() {
     const lay = document.querySelector('#sheetHost .game-layout'), main = lay && lay.querySelector('.game-main'), aside = lay && lay.querySelector('.game-aside');
-    const list = aside && aside.querySelector('.schips');
+    const list = aside && aside.querySelector('.schips, .smlist');
     if (!list || aside.querySelector('.pbp')) return;
     aside.classList.remove('tight', 'tighter');
-    const rows = [...list.querySelectorAll('.schip')];
+    const rows = [...list.querySelectorAll('.schip, .smrow')];
     rows.forEach(r => { r.style.minHeight = ''; });
     if (aside.getBoundingClientRect().left < main.getBoundingClientRect().right) return;   // stacked on a phone
     const natural = () => { lay.classList.add('measuring'); const m = main.getBoundingClientRect().height, a = aside.getBoundingClientRect().height; lay.classList.remove('measuring'); return a - m; };
