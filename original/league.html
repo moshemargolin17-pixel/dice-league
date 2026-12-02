@@ -4075,7 +4075,7 @@ const E = (() => {
     dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y); dot.setAttribute('visibility', 'visible');
     tip.textContent = tips[i]; tip.hidden = false;
     // place it just beside the point (flipped to the left near the right edge), measured from the section
-    const sb = sec.getBoundingClientRect(), x = pt.x * (box.width / 600), y = pt.y * (box.height / 150);
+    const sb = sec.getBoundingClientRect(), x = pt.x * (box.width / 600), y = pt.y * (box.height / (svg.viewBox.baseVal.height || 150));
     const w = tip.offsetWidth, ox = box.left - sb.left, oy = box.top - sb.top;
     tip.style.left = (ox + (x + 12 + w > box.width ? x - w - 12 : x + 12)) + 'px';
     tip.style.top = (oy + Math.max(0, y - 30)) + 'px';
@@ -4383,7 +4383,18 @@ const E = (() => {
     if (!S.sheet) { if (host) host.innerHTML = ''; document.body.style.overflow = ''; return; }
     const keepD = D;
     if (S.sheet.n && S.sheet.n !== S.season.n) { if (!S.past[S.sheet.n]) { loadPast(S.sheet.n).then(renderSheet0); return; } D = S.past[S.sheet.n]; }
-    try { renderSheetIn(host); } finally { D = keepD; }
+    try { renderSheetIn(host); fitFlow(host); } finally { D = keepD; }
+  }
+  // the game flow fills the room its panel has (it stretches beside the season series): redraw it taller
+  function fitFlow(host) {
+    const sec = host && host.querySelector('.matchup-panel.flow'), g = S.sheet && S.sheet.gid && D.byId[S.sheet.gid];
+    if (!sec || !g) return;
+    const svg = sec.querySelector('.flowsvg'), sb = sec.getBoundingClientRect(), vb = svg.getBoundingClientRect();
+    const free = sb.bottom - (parseFloat(getComputedStyle(sec).paddingBottom) || 0) - vb.bottom;
+    if (free < 24 || vb.width < 300) return;
+    const t = document.createElement('div');
+    t.innerHTML = flowChart(g, g.st, Math.round(600 * (vb.height + free - 4) / vb.width));
+    sec.replaceWith(t.firstElementChild);
   }
   // season-series strip: keep the open game in view and grey out the arrows at either end
   function syncChips(root) {
@@ -4491,8 +4502,8 @@ const E = (() => {
     syncChips(host);
   }
   // Game flow: the score difference after every roll, shaded for whoever leads (away red, home blue)
-  function flowChart(gg, st) {
-    const W = 600, H = 150, mid = H / 2, rolls = gg.rolls, n = rolls.length;
+  function flowChart(gg, st, tall) {
+    const W = 600, H = tall || 150, mid = H / 2, rolls = gg.rolls, n = rolls.length;
     const diffs = [0]; let d = 0;
     rolls.forEach(r => { d += r[0] - r[1]; diffs.push(d); });
     const top = Math.max(6, ...diffs.map(Math.abs));
