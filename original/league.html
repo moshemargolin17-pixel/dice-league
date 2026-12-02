@@ -4575,7 +4575,9 @@ const E = (() => {
       '</div>' +
       '<div class="side r"><div class="side-name">' + serChip(gg.h) + nameLink(gg.h) + '</div><small>' + recStreak(gg, gg.h) + '</small><div class="big">' + st.h + '</div></div></div></div>';
     // a playoff game shows its playoff series, with a switch to the regular-season series
-    const serTab = x && S.serTab && S.serTab.gid === gg.id ? S.serTab.v : 'po';
+    // before the series has a game played, the season series shows first; once it starts, the playoff series
+    const serStarted = x && seriesInfo(D, x).games.some(z => z.st.n || z.st.final);
+    const serTab = x && S.serTab && S.serTab.gid === gg.id ? S.serTab.v : serStarted ? 'po' : 'ss';
     const series = x
       ? '<section class="matchup-panel post-series"><div class="seg sm sertabs">' + [['po', 'Playoff series'], ['ss', 'Season series']].map(([k, l]) => '<button type="button" class="' + (serTab === k ? 'on' : '') + '" data-act="sertab" data-v="' + k + '">' + l + '</button>').join('') + '</div>' +
         (serTab === 'po' ? '<h3 class="h3">' + (x.bo === 1 ? esc(roundName(x.round)) + ' · Single game' : esc(roundName(x.round)) + ' · Best of ' + x.bo) + '</h3>' + seriesMatchups(gg, x) : seasonSeriesStrip(gg)) + '</section>'
@@ -4694,10 +4696,6 @@ const E = (() => {
       row('Points / game', avg(ra.pf, ra.gp), avg(rh.pf, rh.gp)) +
       row('Allowed / game', avg(ra.pa, ra.gp), avg(rh.pa, rh.gp)) +
       (meet.length ? row('Avg score vs each other', avg(pa, meet.length), avg(ph, meet.length)) : '');
-    if (x) {
-      const si = seriesAt(x, gg), w = p => (p === x.hi ? si.wh : si.wl);
-      rows = row('Seed', origSeed(gg.a) || '—', origSeed(gg.h) || '—') + (x.bo > 1 ? row('Series', w(gg.a), w(gg.h)) : '') + rows;
-    }
     return '<section class="matchup-panel pregame"><h3 class="h3">Pregame</h3><table class="pgt"><tr><td class="pgn">' + esc(sname(gg.a)) + '</td><th></th><td class="pgn">' + esc(sname(gg.h)) + '</td></tr>' + rows + '</table></section>';
   }
   // Game stats, under the game flow: lead changes and largest leads
