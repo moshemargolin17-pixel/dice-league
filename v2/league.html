@@ -3992,11 +3992,11 @@ const E = (() => {
   // games: how many times you play each division rival / the rest of your conference / the other conference.
   // The even ones (every pair meets an even number of times) split home and away evenly. Listed shortest season first.
   const SETUP_FORMATS = {
-    '5:0x0': [{ same: 2 }, { same: 3 }, { same: 4 }, { same: 5 }, { same: 6 }, { same: 8 }, { same: 10 }],
-    '10:2x0': [{ same: 2, other: 2 }, { same: 3, other: 2 }, { same: 4, other: 2 }, { same: 5, other: 2 }, { same: 6, other: 2 }, { same: 6, other: 4 }, { same: 8, other: 4 }],
+    '5:0x0': [{ same: 2 }, { same: 3 }, { same: 5 }],
+    '10:2x0': [{ same: 2, other: 2 }, { same: 3, other: 2 }, { same: 5, other: 2 }],
     '10:0x0': [{ same: 2 }, { same: 4 }],
-    '15:0x3': [{ div: 4, same: 2 }, { div: 6, same: 2 }, { div: 5, same: 3 }, { div: 4, same: 4 }, { div: 6, same: 4 }, { div: 8, same: 4 }],
-    '20:2x0': [{ same: 2, other: 2 }, { same: 4, other: 2 }, { same: 6, other: 2 }, { same: 4, other: 4 }, { same: 6, other: 4 }],
+    '15:0x3': [{ div: 4, same: 2 }, { div: 5, same: 3 }],
+    '20:2x0': [{ same: 2, other: 2 }, { same: 4, other: 2 }],
     '24:2x3': [{ div: 2, same: 2, other: 2 }, { div: 4, same: 2, other: 2 }, { div: 6, same: 2, other: 2 }, { div: 4, same: 4, other: 2 }, { div: 6, same: 4, other: 2 }],
     '30:2x3': [{ div: 2, same: 2, other: 2 }, { div: 4, same: 2, other: 2 }, { div: 6, same: 2, other: 2 }, { div: 5, same: 3, other: 2 }, { div: 4, same: 4, other: 2 }, { div: 6, same: 4, other: 2 }],
   };
