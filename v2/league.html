@@ -4343,6 +4343,35 @@ const E = (() => {
     });
     return pt;
   }
+  // the league's all-time rankings (Stats > Career): each tile shows the leader; tap for everyone
+  function leagueRankPanel() {
+    const tot = {}; S.cfg.players.forEach((pl, i) => { if (pl.deleted) return; const t = careerOf(i).t; if (t.gp) tot[i] = t; });
+    const all = allSeasonData();
+    const tile = (lab, pool, fn, ok, key, title, fmt) => {
+      const ids = Object.keys(pool).map(Number).filter(i => (!ok || ok(pool[i])) && fn(pool[i]) > 0).sort((a, b) => fn(pool[b]) - fn(pool[a]) || nm(a).localeCompare(nm(b)));
+      if (ids.length) rankIn(pool, ids[0], fn, ok, key, title, fmt);
+      else { S.statW = S.statW || {}; S.statW[key] = { title, note: 'All-time, every season played.', rows: [], attr: ' data-career="1"', low: false }; }
+      return '<button type="button" class="mst rk-tile" data-act="rank" data-k="' + key + '" title="See the full ranking"><small>' + lab + '</small><b class="num">' + (ids.length ? fmt(pool[ids[0]]) : '—') + '</b><span class="ms-next">' + (ids.length ? '🥇 ' + esc(nm(ids[0])) : 'Nobody yet') + ' ›</span></button>';
+    };
+    const reg = '<h4 class="rk-h">Regular season</h4><div class="msgrid">' +
+      tile('Wins', tot, t => t.w, null, 'crw', 'All-time wins · regular season', t => t.w.toLocaleString()) +
+      tile('Games', tot, t => t.gp, null, 'crg', 'All-time games · regular season', t => t.gp.toLocaleString()) +
+      tile('Points', tot, t => t.pf, null, 'crp', 'All-time points · regular season', t => t.pf.toLocaleString()) +
+      tile('Win %', tot, t => t.w / t.gp, t => t.gp >= 25, 'crpct', 'All-time win % · regular season (25+ games)', t => fmtPct(t.w / t.gp)) + '</div>';
+    let po;
+    if (all === null) po = '<div class="loading">Loading all seasons…</div>';
+    else {
+      const pt = playoffTotals(all);
+      po = !Object.keys(pt).length ? '<p class="pmuted" style="margin:0">No playoff games yet.</p>' : '<div class="msgrid">' +
+        tile('Wins', pt, t => t.w, null, 'cpw', 'All-time wins · playoffs', t => t.w) +
+        tile('Games', pt, t => t.gp, null, 'cpg', 'All-time games · playoffs', t => t.gp) +
+        tile('Points', pt, t => t.pf, null, 'cpp', 'All-time points · playoffs', t => t.pf.toLocaleString()) +
+        tile('Win %', pt, t => t.w / t.gp, t => t.gp >= 10, 'cppct', 'All-time win % · playoffs (10+ games)', t => fmtPct(t.w / t.gp)) +
+        tile('Series won', pt, t => t.ser, null, 'cps', 'All-time playoff series won', t => t.ser) +
+        tile('Titles', pt, t => t.titles, null, 'cpt', 'All-time titles', t => t.titles) + '</div>';
+    }
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings <small class="muted">all-time · tap for everyone</small></h3>' + reg + '<h4 class="rk-h">Playoffs</h4>' + po + '</div>';
+  }
   function careerRankPanel(id) {
     const tot = {}; S.cfg.players.forEach((pl, i) => { if (pl.deleted) return; const t = careerOf(i).t; if (t.gp) tot[i] = t; });
     const me = tot[id];
@@ -4379,9 +4408,7 @@ const E = (() => {
   function achievementsPanel(id) {
     const list = careerAwards(id);
     if (list === null) return '<div class="panel"><h3 class="h3">Achievements</h3><div class="loading">Loading all seasons…</div></div>';
-    const count = k => list.filter(a => a.k === k).length;
-    const sum = Object.keys(ACH).filter(count).map(k => count(k) + ' × ' + (k === 'mvp' ? 'MVP' : ACH[k].name.toLowerCase())).join(' · ');
-    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Achievements' + (sum ? ' <small class="muted">' + sum + '</small>' : '') + '</h3>' +
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Achievements</h3>' +
       (list.length ? '<div class="achs">' + list.map(a => '<div class="ach ach-' + a.k + '"><span class="ach-ic" aria-hidden="true">' + ACH[a.k].ic + '</span><b>' + ACH[a.k].name + '</b><small>' + (a.where ? a.where + ' · ' : '') + 'Season ' + a.n + '</small></div>').join('') + '</div>'
         : '<p class="pmuted">No achievements yet.</p>') + '</div>';
   }
@@ -4852,7 +4879,8 @@ const E = (() => {
     const scope = S.statsScope;
     if (scope === 'season' || scope === 'night') return [D];
     if (scope === 'all') {
-      const all = S.cfg.seasons.map(n => n === S.season.n ? D : S.past[n]);
+      const ns = S.cfg.seasons.includes(S.season.n) ? S.cfg.seasons : S.cfg.seasons.concat(S.season.n);
+      const all = ns.map(n => n === S.season.n ? D : S.past[n]);
       return all.every(Boolean) ? all : null;
     }
     const n = +scope.slice(1);
@@ -4860,7 +4888,7 @@ const E = (() => {
   }
   function viewStats() {
     const s = S.season;
-    const opts = [['night', 'Single day'], ['season', 'Season ' + s.n]].concat(S.cfg.seasons.filter(n => n !== s.n).map(n => ['s' + n, 'Season ' + n])).concat(S.cfg.seasons.length > 1 ? [['all', 'Career']] : []);
+    const opts = [['night', 'Single day'], ['season', 'Season ' + s.n]].concat(S.cfg.seasons.filter(n => n !== s.n).map(n => ['s' + n, 'Season ' + n])).concat([['all', 'Career']]);
     const curPost = s.phase !== 'reg';
     let ph = S.statsPhase || (curPost ? (s.phase === 'playin' ? 'playin' : 'po') : 'reg');
     const postish = ph === 'post' || ph === 'playin' || ph === 'po';
@@ -4912,6 +4940,7 @@ const E = (() => {
     // situational records and player stats: one box per stat, each ranked on its own
     const sit = sitRecords(games.map(x => ({ g: x.g, d: x.d, n: x.n })));
     S.gl = sit; S.statW = {};
+    if (S.statsScope === 'all') out += leagueRankPanel();
     const items = agg.map(r => ({ id: r.p, r: sit[r.p] }));
     if (stab === 'adv') return '<div class="stack" style="gap:16px">' + out + tip('<div class="note">Tap a box to see everyone ranked by that stat.</div>') + advancedStats(items, night, attr, S.cfg.players.map((_, id) => id)) + '</div>';
     out += '<div class="panel"><div class="shead" style="margin-bottom:8px"><h3 class="h3">Player leaderboard</h3><span class="muted" style="font-size:13px">' + tip('Tap a column to sort') + '</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Player</th>' +
