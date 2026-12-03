@@ -4171,7 +4171,7 @@ const E = (() => {
         tile('Series won', pt, t => t.ser, null, 'cps', 'All-time playoff series won', t => t.ser) +
         tile('Titles', pt, t => t.titles, null, 'cpt', 'All-time titles', t => t.titles) + '</div>';
     }
-    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings <small class="muted">all-time · tap for everyone</small></h3>' + reg + '<h4 class="rk-h">Playoffs</h4>' + po + '</div>';
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings</h3>' + reg + '<h4 class="rk-h">Playoffs</h4>' + po + '</div>';
   }
   function careerRankPanel(id) {
     const tot = {}; S.cfg.players.forEach((pl, i) => { if (pl.deleted) return; const t = careerOf(i).t; if (t.gp) tot[i] = t; });
@@ -4195,7 +4195,7 @@ const E = (() => {
         rankTile('Series won', m.ser, rankIn(pt, id, t => t.ser, null, 'cps', 'All-time playoff series won', t => t.ser)) +
         rankTile('Titles', m.titles, rankIn(pt, id, t => t.titles, null, 'cpt', 'All-time titles', t => t.titles)) + '</div>';
     }
-    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings <small class="muted">all-time</small></h3>' + reg + '<h4 class="rk-h">Playoffs</h4>' + po + '</div>';
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings</h3>' + reg + '<h4 class="rk-h">Playoffs</h4>' + po + '</div>';
   }
 
   // a player's achievements over every season (past seasons load on demand)
