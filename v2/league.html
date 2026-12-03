@@ -1145,11 +1145,14 @@ button.cday:hover{background:var(--panel-2)}
 .mst .ms-next{color:var(--muted);font-size:12.5px}
 .ms-got{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .ms-got span{font-size:11.5px;font-weight:700;background:var(--panel);border-radius:999px;padding:2px 7px}
-.mspop{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:90;display:flex;gap:12px;align-items:center;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:12px 18px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;max-width:calc(100vw - 32px);cursor:pointer}
+.mspop-stack{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:8px;width:max-content;max-width:calc(100vw - 32px);max-height:calc(100vh - 36px);overflow-y:auto}
+.mspop-stack:empty{display:none}
+.mspop{position:relative;display:flex;gap:12px;align-items:center;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:12px 40px 12px 18px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;cursor:pointer}
+.mspop .ms-x{position:absolute;top:6px;right:8px;background:none;border:0;color:inherit;font-size:20px;line-height:1;opacity:.8;cursor:pointer;padding:4px}
 .mspop small{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;opacity:.85}
 .mspop .ms-ic{font-size:28px}
 .mspop.in{animation:mspop .45s cubic-bezier(.2,1.4,.4,1)}
-@keyframes mspop{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+@keyframes mspop{from{transform:translateY(-30px);opacity:0}to{transform:translateY(0);opacity:1}}
 .mspop[hidden]{display:none}
 .pw-mv{font-weight:800;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .pw-mv.up{color:#2B8A3E}
@@ -4574,11 +4577,15 @@ const E = (() => {
   }
   function showPop(hits, label, ic) {
     if (!hits.length) return;
+    // pop-ups stay until tapped; newest on top, the last 4 kept
     let host = document.getElementById('mspop');
-    if (!host) { host = document.createElement('div'); host.id = 'mspop'; host.className = 'mspop'; host.setAttribute('role', 'status'); document.body.appendChild(host); host.addEventListener('click', () => { host.hidden = true; }); }
-    host.innerHTML = '<div class="ms-ic" aria-hidden="true">' + (ic || '🎉') + '</div><div>' + (label ? '<small>' + label + '</small>' : '') + hits.map(h => '<div>' + h + '</div>').join('') + '</div>';
-    host.hidden = false; host.classList.remove('in'); void host.offsetWidth; host.classList.add('in');
-    clearTimeout(showPop.t); showPop.t = setTimeout(() => { host.hidden = true; }, 7000);
+    if (!host) { host = document.createElement('div'); host.id = 'mspop'; host.className = 'mspop-stack'; host.setAttribute('role', 'status'); document.body.appendChild(host);
+      host.addEventListener('click', e => { const c = e.target.closest('.mspop'); if (c) c.remove(); }); }
+    const card = document.createElement('div');
+    card.className = 'mspop in'; card.title = 'Tap to close';
+    card.innerHTML = '<div class="ms-ic" aria-hidden="true">' + (ic || '🎉') + '</div><div>' + (label ? '<small>' + label + '</small>' : '') + hits.map(h => '<div>' + h + '</div>').join('') + '</div><button type="button" class="ms-x" aria-label="Close">×</button>';
+    host.prepend(card);
+    while (host.children.length > 4) host.lastElementChild.remove();
   }
   function milestonePanel(id) {
     const t = msTotals(id);
