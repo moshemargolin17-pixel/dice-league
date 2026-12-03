@@ -998,14 +998,6 @@ button.cday:hover{background:var(--panel-2)}
 .mst small{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .mst b{font-size:24px}
 .mst .ms-next{color:var(--muted);font-size:12.5px}
-.ms-got{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-.ms-got span{font-size:11.5px;font-weight:700;background:var(--panel);border-radius:999px;padding:2px 7px}
-.mspop{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:90;display:flex;gap:12px;align-items:center;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:12px 18px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;max-width:calc(100vw - 32px);cursor:pointer}
-.mspop small{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;opacity:.85}
-.mspop .ms-ic{font-size:28px}
-.mspop.in{animation:mspop .45s cubic-bezier(.2,1.4,.4,1)}
-@keyframes mspop{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
-.mspop[hidden]{display:none}
 .pw-mv{font-weight:800;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .pw-mv.up{color:#2B8A3E}
 .pw-mv.dn{color:#C92A2A}
@@ -2862,7 +2854,7 @@ const E = (() => {
     const ng = D.byId[g.id];
     renderSheet();
     render();
-    if (ng.st.final) { toast('Final: ' + pname(ng.a) + ' ' + ng.st.a + ', ' + pname(ng.h) + ' ' + ng.st.h); milestoneCheck(ng); }
+    if (ng.st.final) { toast('Final: ' + pname(ng.a) + ' ' + ng.st.a + ', ' + pname(ng.h) + ' ' + ng.st.h); }
     else if (ng.st.n === 24) toast('Tied after regulation. Overtime!');
     const na = document.getElementById('rollA'); if (na) na.focus();
   }
@@ -3821,7 +3813,7 @@ const E = (() => {
     }
     out += '<div class="panel"><h3 class="h3">Career</h3>' + (car.rows.length ? '<div class="tscroll"><table class="tbl"><tr><th>Season</th><th>W–L</th><th>PF/G</th><th>PA/G</th><th>Finish</th></tr>' + car.rows.map(x => { const n = (x.w + x.l) || 1; return '<tr><td>' + x.n + '</td><td>' + x.w + '–' + x.l + '</td><td>' + (x.pf / n).toFixed(1) + '</td><td>' + (x.pa / n).toFixed(1) + '</td><td>' + esc(x.res) + '</td></tr>'; }).join('') +
       '<tr><td><b>Career</b></td><td><b>' + car.t.w + '–' + car.t.l + '</b></td><td><b>' + (car.t.pf / ((car.t.w + car.t.l) || 1)).toFixed(1) + '</b></td><td><b>' + (car.t.pa / ((car.t.w + car.t.l) || 1)).toFixed(1) + '</b></td><td><b>' + car.t.titles + (car.t.titles === 1 ? ' title' : ' titles') + '</b></td></tr></table></div>' : tip('<div class="empty">Seasons show up here once games are played.</div>')) + '</div>';
-    out += achievementsPanel(id) + milestonePanel(id) + rivalPanel(id);
+    out += achievementsPanel(id) + careerRankPanel(id) + rivalPanel(id);
     return '<div class="stack" style="gap:16px">' + out + '</div>';
   }
   const ordn = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th'));
@@ -4024,33 +4016,20 @@ const E = (() => {
       list.map(r => '<tr><td class="l">' + pLink(r.x) + ' <span class="muted">vs</span> ' + pLink(r.y) + '</td><td>' + r.w[0] + '–' + r.w[1] + '</td><td>' + r.g + '</td><td>' + r.close + '</td><td>' + r.ot + '</td><td>' + r.po + '</td></tr>').join('') + '</table></div></div>';
   }
 
-  /* ---------- milestones (career, regular season) ---------- */
-  const MS = { w: [10, 25, 50, 75, 100], wStep: 50, g: [25, 50, 100], gStep: 100, p: [2500, 5000, 10000, 15000, 20000, 25000], pStep: 10000 };
-  const MS_NAME = { w: 'career wins', g: 'career games', p: 'career points' };
-  const msUpTo = (k, upTo) => { const a = MS[k].filter(x => x <= upTo); let v = MS[k][MS[k].length - 1]; while (v + MS[k + 'Step'] <= upTo) { v += MS[k + 'Step']; a.push(v); } return a; };
-  const msNext = (k, v) => { let x = MS[k].find(t => t > v); if (x == null) { x = MS[k][MS[k].length - 1]; while (x <= v) x += MS[k + 'Step']; } return x; };
-  const msTotals = id => { const t = careerOf(id).t; return { w: t.w, g: t.w + t.l, p: t.pf }; };
-  // after a regular-season game ends: did either player just reach a milestone?
-  function milestoneCheck(g) {
-    if (!g || !g.st.final || g.type !== 'reg' || g.pa == null) return;
-    const hits = [];
-    [[g.pa, g.st.a, g.st.h], [g.ph, g.st.h, g.st.a]].forEach(([id, f, a]) => {
-      const t = msTotals(id), b = { w: t.w - (f > a ? 1 : 0), g: t.g - 1, p: t.p - f };
-      ['w', 'g', 'p'].forEach(k => msUpTo(k, t[k]).filter(x => x > b[k]).forEach(x => hits.push('<b>' + esc(nm(id)) + '</b> reached ' + x.toLocaleString() + ' ' + MS_NAME[k])));
-    });
-    if (!hits.length) return;
-    let host = document.getElementById('mspop');
-    if (!host) { host = document.createElement('div'); host.id = 'mspop'; host.className = 'mspop'; host.setAttribute('role', 'status'); document.body.appendChild(host); host.addEventListener('click', () => { host.hidden = true; }); }
-    host.innerHTML = '<div class="ms-ic" aria-hidden="true">🎉</div><div><small>Milestone</small>' + hits.map(h => '<div>' + h + '</div>').join('') + '</div>';
-    host.hidden = false; host.classList.remove('in'); void host.offsetWidth; host.classList.add('in');
-    clearTimeout(milestoneCheck.t); milestoneCheck.t = setTimeout(() => { host.hidden = true; }, 7000);
-  }
-  function milestonePanel(id) {
-    const t = msTotals(id);
-    const tile = (k, lab) => { const got = msUpTo(k, t[k]), nx = msNext(k, t[k]);
-      return '<div class="mst"><small>' + lab + '</small><b class="num">' + t[k].toLocaleString() + '</b><span class="ms-next">Next: ' + nx.toLocaleString() + ' (' + (nx - t[k]).toLocaleString() + ' to go)</span>' +
-        (got.length ? '<div class="ms-got">' + got.map(x => '<span>✓ ' + x.toLocaleString() + '</span>').join('') + '</div>' : '') + '</div>'; };
-    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Milestones <small class="muted">career, regular season</small></h3><div class="msgrid">' + tile('w', 'Wins') + tile('g', 'Games') + tile('p', 'Points') + '</div></div>';
+  /* ---------- career rankings (regular season, all seasons) ---------- */
+  // where a player ranks among everyone who has played in the league: wins, games, points, win % (25+ games) and titles
+  function careerRankPanel(id) {
+    const ids = S.cfg.players.map((pl, i) => i).filter(i => !S.cfg.players[i].deleted);
+    const tot = {}; ids.forEach(i => { const t = careerOf(i).t; if (t.gp) tot[i] = t; });
+    const me = tot[id];
+    if (!me) return '';
+    const rankOf = (fn, ok) => { const pool = Object.keys(tot).map(Number).filter(i => !ok || ok(tot[i])); if (ok && !ok(me)) return null;
+      const v = fn(me); if (!v) return { none: true };
+      return { r: 1 + pool.filter(i => fn(tot[i]) > v).length, tie: pool.filter(i => fn(tot[i]) === v).length > 1, of: pool.length }; };
+    const tile = (lab, val, rk) => '<div class="mst"><small>' + lab + '</small><b class="num">' + val + '</b><span class="ms-next">' + (!rk ? 'Needs 25 games' : rk.none ? 'Not ranked yet' : (rk.r === 1 ? '🥇 ' : rk.r === 2 ? '🥈 ' : rk.r === 3 ? '🥉 ' : '') + (rk.tie ? 'T-' : '') + ordn(rk.r) + ' of ' + rk.of) + '</span></div>';
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings <small class="muted">all-time, regular season</small></h3><div class="msgrid">' +
+      tile('Wins', me.w.toLocaleString(), rankOf(t => t.w)) + tile('Games', me.gp.toLocaleString(), rankOf(t => t.gp)) + tile('Points', me.pf.toLocaleString(), rankOf(t => t.pf)) +
+      tile('Win %', fmtPct(me.w / me.gp), rankOf(t => t.w / t.gp, t => t.gp >= 25)) + tile('Titles', me.titles, rankOf(t => t.titles)) + '</div></div>';
   }
 
   // a player's achievements over every season (past seasons load on demand)
@@ -5227,7 +5206,7 @@ const E = (() => {
     S.poss = null;
     const g = simRoll(g0);
     renderSheet(); render();
-    if (g.st.final) { toast('Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h); milestoneCheck(g); }
+    if (g.st.final) { toast('Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h); }
     else if (g.st.n === 24) toast('Tied after regulation. Overtime!');
   }
   // the 7 key is Auto roll (1-6 are the dice), when Auto roll is on in Settings
