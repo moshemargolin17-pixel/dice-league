@@ -1142,6 +1142,14 @@ button.cday:hover{background:var(--panel-2)}
 .mst small{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .mst b{font-size:24px}
 .mst .ms-next{color:var(--muted);font-size:12.5px}
+.ms-got{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ms-got span{font-size:11.5px;font-weight:700;background:var(--panel);border-radius:999px;padding:2px 7px}
+.mspop{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:90;display:flex;gap:12px;align-items:center;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:12px 18px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;max-width:calc(100vw - 32px);cursor:pointer}
+.mspop small{display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;opacity:.85}
+.mspop .ms-ic{font-size:28px}
+.mspop.in{animation:mspop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes mspop{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.mspop[hidden]{display:none}
 .pw-mv{font-weight:800;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .pw-mv.up{color:#2B8A3E}
 .pw-mv.dn{color:#C92A2A}
@@ -3086,7 +3094,7 @@ const E = (() => {
       possLog(g, [now.dr.a, now.dr.h]);
       const ng = D.byId[g.id];
       renderSheet(); render();
-      if (ng.st.final) { toast(finalMsg(ng)); }
+      if (ng.st.final) { toast(finalMsg(ng)); milestoneCheck(ng); }
       else if (ng.st.n === 24) toast('Tied after regulation. Overtime!');
       return;
     }
@@ -3104,7 +3112,7 @@ const E = (() => {
     const ng = D.byId[g.id];
     renderSheet();
     render();
-    if (ng.st.final) { toast(finalMsg(ng)); }
+    if (ng.st.final) { toast(finalMsg(ng)); milestoneCheck(ng); }
     else if (ng.st.n === 24) toast('Tied after regulation. Overtime!');
     const na = document.getElementById('rollA'); if (na) na.focus();
   }
@@ -4096,7 +4104,7 @@ const E = (() => {
     }
     out += '<div class="panel"><h3 class="h3">Career</h3>' + (car.rows.length ? '<div class="tscroll"><table class="tbl"><tr><th>Season</th><th>W–L</th><th>PF/G</th><th>PA/G</th><th>Finish</th></tr>' + car.rows.map(x => { const n = (x.w + x.l) || 1; return '<tr><td>' + x.n + '</td><td>' + x.w + '–' + x.l + '</td><td>' + (x.pf / n).toFixed(1) + '</td><td>' + (x.pa / n).toFixed(1) + '</td><td>' + esc(x.res) + '</td></tr>'; }).join('') +
       '<tr><td><b>Career</b></td><td><b>' + car.t.w + '–' + car.t.l + '</b></td><td><b>' + (car.t.pf / ((car.t.w + car.t.l) || 1)).toFixed(1) + '</b></td><td><b>' + (car.t.pa / ((car.t.w + car.t.l) || 1)).toFixed(1) + '</b></td><td><b>' + car.t.titles + (car.t.titles === 1 ? ' title' : ' titles') + '</b></td></tr></table></div>' : tip('<div class="empty">Seasons show up here once games are played.</div>')) + '</div>';
-    out += achievementsPanel(id) + careerRankPanel(id);
+    out += achievementsPanel(id) + milestonePanel(id) + careerRankPanel(id);
     return '<div class="stack" style="gap:16px">' + out + '</div>';
   }
   const ordn = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] || 'th'));
@@ -4181,6 +4189,10 @@ const E = (() => {
     dpoy: { name: 'Defensive Player of the Year', short: 'Defensive Player', rank: 6, ic: '🛡️' },
     clutch: { name: 'Clutch Player of the Year', short: 'Clutch Player', rank: 7, ic: '🧊' },
     mip: { name: 'Most Improved', rank: 8, ic: '📈' },
+    // career firsts (not season awards)
+    firstSer: { name: 'First series win', rank: 9, ic: '🤝' },
+    firstPoW: { name: 'First playoff win', rank: 10, ic: '✅' },
+    firstPo: { name: 'First playoff appearance', rank: 11, ic: '🎟️' },
   };
   // Season awards, from the regular season. Each list is best first: [{ p (seat), v, txt }].
   //  MVP: winning % and point differential (each measured against the league), Scoring title: most points a game,
@@ -4407,11 +4419,61 @@ const E = (() => {
       .sort((x, y) => ACH[x.k].rank - ACH[y.k].rank || y.n - x.n);
   }
   function achievementsPanel(id) {
-    const list = careerAwards(id);
+    const aw = careerAwards(id), fs = careerFirsts(id);
+    const list = aw && fs ? aw.concat(fs).sort((x, y) => ACH[x.k].rank - ACH[y.k].rank || y.n - x.n) : null;
     if (list === null) return '<div class="panel"><h3 class="h3">Achievements</h3><div class="loading">Loading all seasons…</div></div>';
     return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Achievements</h3>' +
       (list.length ? '<div class="achs">' + list.map(a => '<div class="ach ach-' + a.k + '"><span class="ach-ic" aria-hidden="true">' + ACH[a.k].ic + '</span><b>' + ACH[a.k].name + '</b><small>' + (a.where ? a.where + ' · ' : '') + 'Season ' + a.n + '</small></div>').join('') + '</div>'
         : '<p class="pmuted">No achievements yet.</p>') + '</div>';
+  }
+  // a player's career firsts in the playoffs: first appearance, first win, first series won (play-in games don't count)
+  function careerFirsts(id) {
+    const all = allSeasonData();
+    if (all === null) return null;
+    const got = {};
+    all.slice().sort((a, b) => a.season.n - b.season.n).forEach(d => {
+      const ro = d.season.roster, idOf = p => (ro ? ro[p] : p), n = d.season.n;
+      const po = d.games.filter(g => g.type === 'po' && (g.pa === id || g.ph === id));
+      if (po.length && !got.firstPo) got.firstPo = n;
+      if (!got.firstPoW && po.some(g => g.st.final && (g.st.a > g.st.h ? g.pa : g.ph) === id)) got.firstPoW = n;
+      if (!got.firstSer) ((d.season.post || {}).series || []).filter(x => x.round >= 1).forEach(x => { const inf = seriesInfo(d, x); if (inf.done && inf.winner != null && idOf(inf.winner) === id) got.firstSer = got.firstSer || n; });
+    });
+    return Object.keys(got).map(k => ({ k, id, where: '', n: got[k] }));
+  }
+  /* ---------- milestones (career, regular season) ---------- */
+  const MS = { w: [10, 25, 50, 75, 100], wStep: 50, p: [500, 1000, 2500, 5000, 7500, 10000], pStep: 5000 };
+  const MS_NAME = { w: 'career wins', p: 'career points' };
+  const msUpTo = (k, upTo) => { const a = MS[k].filter(x => x <= upTo); let v = MS[k][MS[k].length - 1]; while (v + MS[k + 'Step'] <= upTo) { v += MS[k + 'Step']; a.push(v); } return a; };
+  const msNext = (k, v) => { let x = MS[k].find(t => t > v); if (x == null) { x = MS[k][MS[k].length - 1]; while (x <= v) x += MS[k + 'Step']; } return x; };
+  const msTotals = id => { const t = careerOf(id).t; return { w: t.w, p: t.pf }; };
+  // after a game ends: a milestone reached (regular season), or a first playoff win or first series win
+  function milestoneCheck(g) {
+    if (!g || !g.st.final || g.pa == null) return;
+    const hits = [], win = g.st.a > g.st.h ? g.pa : g.ph;
+    if (g.type === 'reg') [[g.pa, g.st.a, g.st.h], [g.ph, g.st.h, g.st.a]].forEach(([id, f, a]) => {
+      const t = msTotals(id), b = { w: t.w - (f > a ? 1 : 0), p: t.p - f };
+      ['w', 'p'].forEach(k => msUpTo(k, t[k]).filter(x => x > b[k]).forEach(x => hits.push('<b>' + esc(nm(id)) + '</b> reached ' + x.toLocaleString() + ' ' + MS_NAME[k])));
+    });
+    if (g.type === 'po') {
+      const all = allSeasonData(), m = all ? playoffTotals(all)[win] : null;
+      if (m && m.w === 1) hits.push('<b>' + esc(nm(win)) + '</b> won a playoff game for the first time');
+      const x = g.sid ? findSeries(g.sid) : null, inf = x && x.round >= 1 ? seriesInfo(D, x) : null;
+      if (m && m.ser === 1 && inf && inf.done && pid(inf.winner) === win) hits.push('<b>' + esc(nm(win)) + '</b> won a playoff series for the first time');
+    }
+    if (!hits.length) return;
+    let host = document.getElementById('mspop');
+    if (!host) { host = document.createElement('div'); host.id = 'mspop'; host.className = 'mspop'; host.setAttribute('role', 'status'); document.body.appendChild(host); host.addEventListener('click', () => { host.hidden = true; }); }
+    host.innerHTML = '<div class="ms-ic" aria-hidden="true">🎉</div><div><small>Milestone</small>' + hits.map(h => '<div>' + h + '</div>').join('') + '</div>';
+    host.hidden = false; host.classList.remove('in'); void host.offsetWidth; host.classList.add('in');
+    clearTimeout(milestoneCheck.t); milestoneCheck.t = setTimeout(() => { host.hidden = true; }, 7000);
+  }
+  function milestonePanel(id) {
+    const t = msTotals(id);
+    if (!t.w && !t.p) return '';
+    const tile = (k, lab) => { const got = msUpTo(k, t[k]), nx = msNext(k, t[k]);
+      return '<div class="mst"><small>' + lab + '</small><b class="num">' + t[k].toLocaleString() + '</b><span class="ms-next">Next: ' + nx.toLocaleString() + ' (' + (nx - t[k]).toLocaleString() + ' to go)</span>' +
+        (got.length ? '<div class="ms-got">' + got.map(x => '<span>✓ ' + x.toLocaleString() + '</span>').join('') + '</div>' : '') + '</div>'; };
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Milestones</h3><div class="msgrid">' + tile('w', 'Wins') + tile('p', 'Points') + '</div></div>';
   }
   // Pop up the achievements won today (a short note while simulating).
   function celebrate(list) {
@@ -6374,7 +6436,7 @@ const E = (() => {
     S.poss = null;
     const g = simRoll(g0);
     renderSheet(); render();
-    if (g.st.final) { toast(finalMsg(g)); }
+    if (g.st.final) { toast(finalMsg(g)); milestoneCheck(g); }
     else if (g.st.n === 24) toast('Tied after regulation. Overtime!');
   }
   // the 7 key is Auto roll (1-6 are the dice), when Auto roll is on in Settings
