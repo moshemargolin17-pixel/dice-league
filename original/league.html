@@ -3177,14 +3177,16 @@ const E = (() => {
     return fin.length < 2 ? null : fin.reduce((b, g) => (excitement(g) > excitement(b) ? g : b));
   }
   // Everything notable about a game, most important first: Game of the Night, a league record, an upset, a comeback,
-  // 5+ lead changes, a head-to-head streak. The card shows only the first; the game page lists them all.
+  // 5+ lead changes, a 2nd-5th best mark, a head-to-head streak. The card shows only the first; the game page lists them all.
   function gameNotes(g, gotn) {
     const out = [], fin = g.st.final;
     if (gotn) out.push({ cls: 'gotn', short: '★ ' + (gotn === true ? 'Game of the Night' : gotn), full: '' });
-    recordsOf(g).forEach(r => out.push({ cls: 'rec', short: r.lg ? '🏅 League record' : '🏅 Season record', full: r.l }));
+    const recs = recordsOf(g);
+    recs.filter(r => r.p === 1).forEach(r => out.push({ cls: 'rec', short: r.lg ? '🏅 League record' : '🏅 Season record', full: r.l }));
     if (isUpset(g)) out.push({ cls: 'upset', short: 'Upset', full: 'Upset' });
     if (fin && (g.st.comeback || 0) >= SIT_PTS) out.push({ cls: 'comeback', short: 'Comeback', full: 'Comeback from ' + g.st.comeback + ' down' });
     if (fin && g.st.lc >= 5) out.push({ cls: 'lchg', short: g.st.lc + ' lead changes', full: g.st.lc + ' lead changes' });
+    recs.filter(r => r.p > 1).forEach(r => out.push({ cls: 'rec', short: '🏅 ' + ordn(r.p) + (r.lg ? ' all-time' : ' this season'), full: r.l }));
     const hn = h2hNote(g);
     if (hn) { const m = hn.match(/(\d+) straight/); out.push({ cls: 'h2h', short: /first win ever/.test(hn) ? 'First win ever' : /snapped/.test(hn) ? 'Streak snapped' : /never beaten/.test(hn) ? 'Never beaten' : m ? m[1] + ' straight' : 'Streak', full: hn }); }
     return out;
@@ -3193,8 +3195,7 @@ const E = (() => {
     return n ? '<span class="gbadge gtag ' + n.cls + '"' + (n.full ? ' title="' + n.full.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;') + '"' : '') + '>' + n.short + '</span>' : ''; };
   // the notes at the top of a game page
   function gameNotePanel(g) {
-    const gn = g.st.final ? gameOfNight(dayGames(D, g.day)) : null, isG = !!(gn && gn.id === g.id);
-    const list = gameNotes(g, isG);
+    const list = gameNotes(g, false);
     if (!list.length) return '';
     return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span>' + (n.cls === 'gotn' ? '' : '<span>' + (n.cls === 'upset' ? 'The winner came in with the worse record' : n.full) + '</span>') + '</div>').join('') + '</div>';
   }
@@ -4073,24 +4074,28 @@ const E = (() => {
     const pairs = {}, recs = {}, best = {};
     let count = 0;
     const bestS = {}, countS = {};   // the same, per season
+    // where a value lands in a top 5 kept best first (an equal earlier value stays ahead); 0 when it misses
+    const place = (top, v, dir) => { const p = 1 + top.filter(t => (t - v) * dir >= 0).length; return p <= 5 ? p : 0; };
+    const keep = (top, v, dir) => { top.push(v); top.sort((a, b) => (b - a) * dir); top.length = Math.min(top.length, 5); };
+    const label = (l, p) => (p === 1 ? l : ordn(p) + ' ' + l.charAt(0).toLowerCase() + l.slice(1));
     ds.forEach(d => d.games.filter(g => g.st.final && g.pa != null).sort((u, v) => u.day - v.day || String(u.id).localeCompare(String(v.id))).forEach(g => {
       const x = Math.min(g.pa, g.ph), y = Math.max(g.pa, g.ph);
       (pairs[x + '-' + y] = pairs[x + '-' + y] || []).push({ n: d.season.n, id: g.id, w: g.st.a > g.st.h ? g.pa : g.ph });
       const n = d.season.n, bs = bestS[n] = bestS[n] || {}, gk = n + ':' + g.id;
       RECORDS.forEach(([k, l, dir, fn]) => { const v = fn(g);
         if (k === 'cb' && !v) return;
-        const lg = best[k] == null || (v - best[k]) * dir > 0, se = bs[k] == null || (v - bs[k]) * dir > 0;
-        if (lg && count >= 20 && best[k] != null) (recs[gk] = recs[gk] || []).push({ k, l: l + ' in league history', lg: true });
-        else if (se && (countS[n] || 0) >= 20 && bs[k] != null) (recs[gk] = recs[gk] || []).push({ k, l: l + ' of the season', lg: false });
-        if (lg) best[k] = v;
-        if (se) bs[k] = v; });
+        // a new best counts after 20 games; 2nd to 5th place after 50, so early games don't all make a list
+        const tl = best[k] = best[k] || [], ts = bs[k] = bs[k] || [], pl = place(tl, v, dir), ps = place(ts, v, dir), cs = countS[n] || 0;
+        if (pl && count >= (pl === 1 ? 20 : 50)) (recs[gk] = recs[gk] || []).push({ k, l: label(l, pl) + ' in league history', lg: true, p: pl });
+        else if (ps && cs >= (ps === 1 ? 20 : 50)) (recs[gk] = recs[gk] || []).push({ k, l: label(l, ps) + ' of the season', lg: false, p: ps });
+        keep(tl, v, dir); keep(ts, v, dir); });
       count++; countS[n] = (countS[n] || 0) + 1;
     }));
     HIST = { key, pairs, recs };
     return HIST;
   }
   // records a final game set, league history first: [{ k, l, lg }]
-  const recordsOf = g => (HOME_D && g.st.final ? (leagueHistory().recs[D.season.n + ':' + g.id] || []).slice().sort((a, b) => b.lg - a.lg) : []);
+  const recordsOf = g => (HOME_D && g.st.final ? (leagueHistory().recs[D.season.n + ':' + g.id] || []).slice().sort((a, b) => (a.p > 1) - (b.p > 1) || b.lg - a.lg || a.p - b.p) : []);
   // the head-to-head story of a game: a first-ever win, a snapped streak, a winning streak (4+), or for a game not played yet the streak going in
   function h2hNote(g) {
     if (g.pa == null || !HOME_D) return '';
