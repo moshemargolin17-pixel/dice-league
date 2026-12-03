@@ -2823,6 +2823,8 @@ const E = (() => {
     const ended = s.day.cur;
     let had = null;
     try { had = new Set(awardsOf(D).map(awardKey)); } catch (e) { console.error(e); }
+    const inPo = () => new Set((s.post.series || []).filter(x => x.round >= 1).flatMap(x => [x.hi, x.lo]).filter(p => typeof p === 'number'));
+    const poBefore = inPo();
     s.day.active = false; s.day.startedAt = null; s.day.lastFinalAt = null;
     if (s.phase === 'reg') {
       try { const before = E.raceMarks(L.standings(D.reg.filter(g => g.day < ended)), D.reg.map(() => 0).slice(0, L.N).map((_, p) => D.reg.filter(g => g.day >= ended && (g.a === p || g.h === p)).length), L.confOf, L.divOf, L.lines(), meetingsOf(D.reg.filter(g => g.day >= ended))); logMarks(before, marksOf(D), ended); } catch (e) { console.error(e); }
@@ -2837,6 +2839,10 @@ const E = (() => {
     saveSeason();
     refresh(); render();
     if (had) { try { celebrate(awardsOf(D).filter(a => !had.has(awardKey(a)))); } catch (e) { console.error(e); } }
+    try {
+      const gn = gameOfNight(dayGames(D, ended));
+      showPop(firstPlayoffPop([...inPo()].filter(p => !poBefore.has(p))).concat(gn ? ['★ Game of the Night: ' + esc(nm(gn.pa)) + ' ' + gn.st.a + ', ' + esc(nm(gn.ph)) + ' ' + gn.st.h] : []), 'Day ' + ended);
+    } catch (e) { console.error(e); }
     if (auto) toast('Day ' + ended + ' ended automatically after 12 hours.');
     else if (Store.mode === 'local' && S.cfg.sinceBackup >= BACKUP_EVERY) toast(S.cfg.sinceBackup + ' days since your last backup. Settings → Backup league saves a copy.');
   }
@@ -4452,20 +4458,92 @@ const E = (() => {
     const hits = [], win = g.st.a > g.st.h ? g.pa : g.ph;
     if (g.type === 'reg') [[g.pa, g.st.a, g.st.h], [g.ph, g.st.h, g.st.a]].forEach(([id, f, a]) => {
       const t = msTotals(id), b = { w: t.w - (f > a ? 1 : 0), p: t.p - f };
-      ['w', 'p'].forEach(k => msUpTo(k, t[k]).filter(x => x > b[k]).forEach(x => hits.push('<b>' + esc(nm(id)) + '</b> reached ' + x.toLocaleString() + ' ' + MS_NAME[k])));
+      ['w', 'p'].forEach(k => msUpTo(k, t[k]).filter(x => x > b[k]).forEach(x => hits.push('🎯 <b>' + esc(nm(id)) + '</b> reached ' + x.toLocaleString() + ' ' + MS_NAME[k])));
     });
+    hits.push(...gameLines(g));
+    if (g.type === 'reg') hits.push(...clinchLines(g));
+    if (g.type !== 'reg') hits.push(...seriesLines(g));
     if (g.type === 'po') {
       const all = allSeasonData(), m = all ? playoffTotals(all)[win] : null;
-      if (m && m.w === 1) hits.push('<b>' + esc(nm(win)) + '</b> won a playoff game for the first time');
+      if (m && m.w === 1) hits.push('✅ <b>' + esc(nm(win)) + '</b> won a playoff game for the first time');
       const x = g.sid ? findSeries(g.sid) : null, inf = x && x.round >= 1 ? seriesInfo(D, x) : null;
-      if (m && m.ser === 1 && inf && inf.done && pid(inf.winner) === win) hits.push('<b>' + esc(nm(win)) + '</b> won a playoff series for the first time');
+      if (m && m.ser === 1 && inf && inf.done && pid(inf.winner) === win) hits.push('🤝 <b>' + esc(nm(win)) + '</b> won a playoff series for the first time');
     }
+    showPop(hits.slice(0, 6));
+  }
+  // the regular-season marks this game just changed (for anyone in the race, not only the two who played)
+  const CLINCH_TXT = { z: 'clinched the #1 seed', y: 'clinched the division', X: 'clinched a playoff spot', PI: 'is headed to the play-in', PS: 'clinched a postseason spot', E: 'was eliminated from the postseason' };
+  function clinchLines(g) {
+    try {
+      const others = D.reg.filter(x => x !== g), open = others.filter(x => !x.st.final).concat([g]);
+      const rem = Array(L.N).fill(0); open.forEach(x => { rem[x.a]++; rem[x.h]++; });
+      const before = E.raceMarks(L.standings(others.filter(x => x.st.final)), rem, L.confOf, L.divOf, L.lines(), meetingsOf(open)), after = marksOf(D), by = {};
+      for (let p = 0; p < L.N; p++) {
+        const k = ['z', 'y', 'X', 'PI', 'PS', 'E'].find(q => after[p][q] && !before[p][q] && !(q === 'PS' && after[p].PI));
+        if (k) (by[k] = by[k] || []).push('<b>' + esc(pname(p)) + '</b>');
+      }
+      return Object.keys(by).map(k => (k === 'E' ? '❌ ' : '✔️ ') + andList(by[k]) + ' ' + (k === 'PI' && by[k].length > 1 ? 'are headed to the play-in' : CLINCH_TXT[k]));
+    } catch (e) { console.error(e); return []; }
+  }
+  const andList = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  // other moments in a finished game: a league or season record, a first-ever win or snapped head-to-head streak,
+  // a win streak reaching 5, 10, 15…, a long streak snapped, a career-high score
+  function gameLines(g) {
+    const out = [], W = g.st.a > g.st.h ? g.pa : g.ph, Lo = W === g.pa ? g.ph : g.pa, b = id => '<b>' + esc(nm(id)) + '</b>';
+    try {
+      recordsOf(g).filter(r => r.p === 1).forEach(r => out.push('🏅 ' + r.l));
+      const hn = h2hNote(g); if (/first win ever|snapped/.test(hn)) out.push('🆚 ' + hn);
+      // streaks this season, in the order played
+      const mine = id => D.games.filter(q => q.st.final && (q.pa === id || q.ph === id)).sort((u, v) => u.day - v.day || (u === g) - (v === g));
+      const run = (list, id) => { let n = 0, won = null; for (let i = list.length - 1; i >= 0; i--) { const w = (list[i].st.a > list[i].st.h ? list[i].pa : list[i].ph) === id; if (won === null) won = w; if (w !== won) break; n++; } return { won, n }; };
+      const wl = mine(W), ll = mine(Lo), wNow = run(wl, W), wBefore = run(wl.filter(q => q !== g), W), lBefore = run(ll.filter(q => q !== g), Lo);
+      if (wNow.n >= 5 && wNow.n % 5 === 0) out.push('🔥 ' + b(W) + ' has won ' + wNow.n + ' straight');
+      if (lBefore.won && lBefore.n >= 5) out.push('🧯 ' + b(W) + ' snapped ' + b(Lo) + '’s ' + lBefore.n + '-game win streak');
+      if (wBefore.won === false && wBefore.n >= 6) out.push('😮‍💨 ' + b(W) + ' ended a ' + wBefore.n + '-game losing streak');
+      // a career-high score (after 10 games)
+      const all = allSeasonData();
+      if (all) [[g.pa, g.st.a], [g.ph, g.st.h]].forEach(([id, f]) => {
+        const prev = all.flatMap(d => d.games.filter(q => q !== g && q.st.final && (q.pa === id || q.ph === id)).map(q => (q.pa === id ? q.st.a : q.st.h)));
+        if (prev.length >= 10 && f > Math.max(...prev)) out.push('⭐ ' + b(id) + ' scored a career-high ' + f);
+      });
+    } catch (e) { console.error(e); }
+    return out;
+  }
+  // a series (or play-in game) this game just decided: who goes on, who's out
+  function seriesLines(g) {
+    const x = g.sid ? findSeries(g.sid) : null;
+    if (!x) return [];
+    const inf = seriesInfo(D, x), need = L.winsNeeded(x.bo);
+    if (!inf.done) return x.bo >= 5 && inf.wh === need - 1 && inf.wl === need - 1 ? ['😬 <b>' + esc(pname(x.hi)) + '</b> and <b>' + esc(pname(x.lo)) + '</b> go to Game ' + x.bo] : [];
+    if (inf.games.filter(q => q.st.final).sort((a, b) => b.day - a.day)[0] !== g) return [];
+    // the biggest series deficit the winner came back from
+    let a = 0, b = 0, down = 0;
+    inf.games.filter(q => q.st.final).sort((u, v) => u.day - v.day).forEach(q => { const w = q.st.a > q.st.h ? q.a : q.h; if (w === inf.winner) a++; else b++; if (b - a > down) down = b - a; });
+    const W = '<b>' + esc(pname(inf.winner)) + '</b>', Lo = '<b>' + esc(pname(inf.loser)) + '</b>', id = String(x.id);
+    if (/^pi78/.test(id)) return ['✔️ ' + W + ' clinched the 7 seed', '➡️ ' + Lo + ' plays for the 8 seed'];
+    if (/^pi910/.test(id)) return ['✔️ ' + W + ' plays for the 8 seed', '❌ ' + Lo + ' was eliminated'];
+    if (/^pi8/.test(id)) return ['✔️ ' + W + ' clinched the 8 seed', '❌ ' + Lo + ' was eliminated'];
+    const score = Math.max(inf.wh, inf.wl) + '–' + Math.min(inf.wh, inf.wl);
+    const how = x.bo > 1 && !Math.min(inf.wh, inf.wl) ? ' in a sweep' : x.bo > 1 && down >= 2 ? ' after trailing by ' + down + ' games' : x.bo > 1 ? ' ' + score : '';
+    if (id === 'f') return ['🏆 ' + W + ' won the championship' + how];
+    return ['✔️ ' + W + ' won the series' + how, '❌ ' + Lo + ' was eliminated'];
+  }
+  // players in the playoffs for the first time ever (the series just set)
+  function firstPlayoffPop(seats) {
+    if (!seats.length) return [];
+    const all = allSeasonData();
+    if (!all) return [];
+    const before = new Set(all.filter(d => d.season.n !== D.season.n).flatMap(d => d.games.filter(g => g.type === 'po').flatMap(g => [g.pa, g.ph])));
+    const ids = seats.map(pid).filter(id => !before.has(id));
+    return ids.length ? ['🎟️ ' + (ids.length > 5 ? '<b>' + ids.length + ' players</b>' : andList(ids.map(id => '<b>' + esc(nm(id)) + '</b>'))) + ' made the playoffs for the first time'] : [];
+  }
+  function showPop(hits, label, ic) {
     if (!hits.length) return;
     let host = document.getElementById('mspop');
     if (!host) { host = document.createElement('div'); host.id = 'mspop'; host.className = 'mspop'; host.setAttribute('role', 'status'); document.body.appendChild(host); host.addEventListener('click', () => { host.hidden = true; }); }
-    host.innerHTML = '<div class="ms-ic" aria-hidden="true">🎉</div><div><small>Milestone</small>' + hits.map(h => '<div>' + h + '</div>').join('') + '</div>';
+    host.innerHTML = '<div class="ms-ic" aria-hidden="true">' + (ic || '🎉') + '</div><div>' + (label ? '<small>' + label + '</small>' : '') + hits.map(h => '<div>' + h + '</div>').join('') + '</div>';
     host.hidden = false; host.classList.remove('in'); void host.offsetWidth; host.classList.add('in');
-    clearTimeout(milestoneCheck.t); milestoneCheck.t = setTimeout(() => { host.hidden = true; }, 7000);
+    clearTimeout(showPop.t); showPop.t = setTimeout(() => { host.hidden = true; }, 7000);
   }
   function milestonePanel(id) {
     const t = msTotals(id);
