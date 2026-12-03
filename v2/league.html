@@ -4486,18 +4486,18 @@ const E = (() => {
     } catch (e) { console.error(e); return []; }
   }
   const andList = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
-  // other moments in a finished game: a league or season record, a first-ever win or snapped head-to-head streak,
-  // a win streak reaching 5, 10, 15…, a long streak snapped, a career-high score
+  // other moments in a finished game: a top-5 mark in league history or the season, a first-ever win or snapped head-to-head streak,
+  // a win streak of 5 or more (every game it goes on), a long streak snapped, a career-high score
   function gameLines(g) {
     const out = [], W = g.st.a > g.st.h ? g.pa : g.ph, Lo = W === g.pa ? g.ph : g.pa, b = id => '<b>' + esc(nm(id)) + '</b>';
     try {
-      recordsOf(g).filter(r => r.p === 1).forEach(r => out.push('🏅 ' + r.l));
+      recordsOf(g).forEach(r => out.push('🏅 ' + r.l));
       const hn = h2hNote(g); if (/first win ever|snapped/.test(hn)) out.push('🆚 ' + hn);
       // streaks this season, in the order played
       const mine = id => D.games.filter(q => q.st.final && (q.pa === id || q.ph === id)).sort((u, v) => u.day - v.day || (u === g) - (v === g));
       const run = (list, id) => { let n = 0, won = null; for (let i = list.length - 1; i >= 0; i--) { const w = (list[i].st.a > list[i].st.h ? list[i].pa : list[i].ph) === id; if (won === null) won = w; if (w !== won) break; n++; } return { won, n }; };
       const wl = mine(W), ll = mine(Lo), wNow = run(wl, W), wBefore = run(wl.filter(q => q !== g), W), lBefore = run(ll.filter(q => q !== g), Lo);
-      if (wNow.n >= 5 && wNow.n % 5 === 0) out.push('🔥 ' + b(W) + ' has won ' + wNow.n + ' straight');
+      if (wNow.n >= 5) out.push('🔥 ' + b(W) + ' has won ' + wNow.n + ' straight');
       if (lBefore.won && lBefore.n >= 5) out.push('🧯 ' + b(W) + ' snapped ' + b(Lo) + '’s ' + lBefore.n + '-game win streak');
       if (wBefore.won === false && wBefore.n >= 6) out.push('😮‍💨 ' + b(W) + ' ended a ' + wBefore.n + '-game losing streak');
       // a career-high score (after 10 games)
