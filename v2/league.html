@@ -3077,6 +3077,7 @@ const E = (() => {
     if (entry.p) { if (opts.edited) delete entry.p; else entry.p = entry.p.slice(0, rolls.length); }   // possession dice stay in step with the rolls
     if (entry.d && (opts.edited || entry.d.n !== rolls.length)) delete entry.d;   // possessions in progress belong to the next roll only
     if (entry.c) entry.c = entry.c.filter(c => c.m <= rolls.length);
+    if (opts.edited) delete entry.pp;   // the moments a game made are reworked when it ends again
     if (entry.ae != null && entry.ae > rolls.length) entry.ae = rolls.length;   // calls already decided at this point are kept, so don't decide them twice
     const st = L.gameState(rolls, D.ru);
     if (st.final) {
@@ -3418,9 +3419,9 @@ const E = (() => {
     return n ? '<span class="gbadge gtag ' + n.cls + '"' + (n.full && n.cls !== 'rec' ? ' title="' + n.full.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;') + '"' : '') + '>' + n.short + '</span>' : ''; };
   // the notes at the top of a game page
   function gameNotePanel(g) {
-    const list = gameNotes(g, false);
-    if (!list.length) return '';
-    return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span>' + (n.cls === 'gotn' || n.cls === 'upset' || n.cls === 'comeback' || n.cls === 'lchg' ? '' : '<span>' + n.full + '</span>') + '</div>').join('') + '</div>';
+    const list = gameNotes(g, false), more = (g.st.final && g.rec && g.rec.pp) || [];
+    if (!list.length && !more.length) return '';
+    return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span>' + (n.cls === 'gotn' || n.cls === 'upset' || n.cls === 'comeback' || n.cls === 'lchg' ? '' : '<span>' + n.full + '</span>') + '</div>').join('') + more.map(h => '<div class="gnote"><span>' + h + '</span></div>').join('') + '</div>';
   }
   function gameCard(g, o) {
     const st = g.st, live = st.live, fin = st.final, lv = possLive(g);
@@ -4485,6 +4486,11 @@ const E = (() => {
       const x = g.sid ? findSeries(g.sid) : null, inf = x && x.round >= 1 ? seriesInfo(D, x) : null;
       if (m && m.ser === 1 && inf && inf.done && pid(inf.winner) === win) hits.push('🤝 First career playoff series win for <b>' + esc(nm(win)) + '</b>');
     }
+    // kept with the game, so its page lists them later (records and head-to-head notes are already there)
+    try {
+      const keep = hits.filter(h => !/^(🏅|🆚)/.test(h)), e = dayDoc(g.day).games[g.id];
+      if (e && (keep.length || e.pp)) { if (keep.length) e.pp = keep; else delete e.pp; if (g.rec) g.rec.pp = e.pp; saveDay(g.day, 0); }
+    } catch (err) { console.error(err); }
     showPop(hits.slice(0, 6));
   }
   // the regular-season marks this game just changed (for anyone in the race, not only the two who played)
