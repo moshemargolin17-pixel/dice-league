@@ -2617,9 +2617,9 @@ const E = (() => {
     const link = p => '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
     const card = (ic, lab, list, cls) => '<div class="aw odds-card' + (cls ? ' ' + cls : '') + '"><small><span aria-hidden="true">' + ic + '</span> ' + lab + '</small>' +
       (list.length ? '<ol class="odds-list">' + list.map(x => '<li>' + link(x.p) + '<b>' + fmtOdds(x.v) + '</b></li>').join('') + '</ol>' : '<span class="aw-v">No one yet</span>') + '</div>';
-    if (o.post) return '<section class="panel odds"><h3 class="h3" style="margin-bottom:10px">Odds <small class="muted">top 5</small></h3><div class="awgrid">' +
+    if (o.post) return '<section class="panel odds"><h3 class="h3" style="margin-bottom:10px">Odds</h3><div class="awgrid">' +
       card('🏆', 'Champion', o.title, 'aw-mvp') + o.confs.map(x => card('🥇', confName(x.c) + ' champion', x.list)).join('') + '</div></section>';
-    return '<section class="panel odds"><h3 class="h3" style="margin-bottom:10px">Odds <small class="muted">top 5</small></h3><div class="awgrid">' +
+    return '<section class="panel odds"><h3 class="h3" style="margin-bottom:10px">Odds</h3><div class="awgrid">' +
       (o.title ? card('🏆', 'Title', o.title, 'aw-mvp') : '') + AWARDS.map(k => card(ACH[k].ic, ACH[k].short || ACH[k].name, o.awards[k])).join('') + '</div></section>';
   }
   const fmtOdds = x => (x > 0.99 ? '>99%' : x < 0.01 ? '<1%' : Math.round(x * 100) + '%');
