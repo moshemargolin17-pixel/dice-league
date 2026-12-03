@@ -2652,6 +2652,8 @@ const E = (() => {
     const ended = s.day.cur;
     let had = null;
     try { had = new Set(awardsOf(D).map(awardKey)); } catch (e) { console.error(e); }
+    let leadBefore = null;
+    if (s.phase === 'reg') try { const rows = L.standings(D.reg.filter(g => g.day !== ended)); leadBefore = leaders(rows); } catch (e) { console.error(e); }
     const inPo = () => new Set((s.post.series || []).filter(x => x.round >= 1).flatMap(x => [x.hi, x.lo]).filter(p => typeof p === 'number'));
     const poBefore = inPo();
     s.day.active = false; s.day.startedAt = null; s.day.lastFinalAt = null;
@@ -2670,7 +2672,9 @@ const E = (() => {
     if (had) { try { celebrate(awardsOf(D).filter(a => !had.has(awardKey(a)))); } catch (e) { console.error(e); } }
     try {
       const gn = gameOfNight(dayGames(D, ended));
-      showPop(firstPlayoffPop([...inPo()].filter(p => !poBefore.has(p))).concat(gn ? ['★ Game of the Night: ' + esc(nm(gn.pa)) + ' ' + gn.st.a + ', ' + esc(nm(gn.ph)) + ' ' + gn.st.h] : []), 'Day ' + ended);
+      const newTop = [];
+      if (leadBefore) { const now = leaders(D.rows); Object.keys(now).forEach(c => { if (leadBefore[c] != null && now[c] !== leadBefore[c]) newTop.push('👆 <b>' + esc(pname(now[c])) + '</b> took over #1 in ' + (c === 'all' ? 'the league' : 'the ' + confName(+c))); }); }
+      showPop(newTop.concat(firstPlayoffPop([...inPo()].filter(p => !poBefore.has(p)))).concat(gn ? ['★ Game of the Night: ' + esc(nm(gn.pa)) + ' ' + gn.st.a + ', ' + esc(nm(gn.ph)) + ' ' + gn.st.h] : []), 'Day ' + ended);
     } catch (e) { console.error(e); }
     if (auto) toast('Day ' + ended + ' ended automatically after 12 hours.');
     else if (Store.mode === 'local' && S.cfg.sinceBackup >= BACKUP_EVERY) toast(S.cfg.sinceBackup + ' days since your last backup. Settings → Backup league saves a copy.');
@@ -2936,7 +2940,7 @@ const E = (() => {
     renderSheet();
     render();
     if (ng.st.final) { toast(finalMsg(ng)); milestoneCheck(ng); }
-    else if (ng.st.n === 24) toast('Tied after regulation. Overtime!');
+    else { if (ng.st.n === 24) toast('Tied after regulation. Overtime!'); liveCheck(ng); }
     const na = document.getElementById('rollA'); if (na) na.focus();
   }
   function undoRoll() {
@@ -4286,6 +4290,23 @@ const E = (() => {
       return Object.keys(by).map(k => (k === 'E' ? '❌ ' : '✔️ ') + andList(by[k]) + ' ' + (k === 'PI' && by[k].length > 1 ? 'are headed to the play-in' : CLINCH_TXT[k]));
     } catch (e) { console.error(e); return []; }
   }
+  // during a game: a big lead being cut down, then erased (once each per game and side)
+  function liveCheck(g) {
+    const st = g && g.st;
+    if (!st || st.final || !st.n) return;
+    S.livePop = S.livePop || {};
+    const lines = [];
+    [['a', st.bigH, st.h - st.a], ['h', st.bigA, st.a - st.h]].forEach(([side, big, gap]) => {
+      if (big < SIT_PTS || gap > CLOSE) return;
+      const stage = gap <= 0 ? 'erased' : 'cut', key = g.id + ':' + side + ':' + stage;
+      if (S.livePop[key]) return;
+      S.livePop[key] = 1;
+      if (stage === 'erased') S.livePop[g.id + ':' + side + ':cut'] = 1;
+      const who = '<b>' + esc(pname(side === 'a' ? g.a : g.h)) + '</b>';
+      lines.push(stage === 'erased' ? '😤 ' + who + ' has erased a ' + big + '-point lead' + (gap < 0 ? ' and leads' : '') : '😤 ' + who + ' has cut a ' + big + '-point lead to ' + gap);
+    });
+    showPop(lines);
+  }
   const andList = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
   // other moments in a finished game: a record (top 5 in league history or the season; the game page says which), a first-ever win or snapped head-to-head streak,
   // a win streak of 5 or more (every game it goes on), a long streak snapped, a career-high score
@@ -4306,7 +4327,21 @@ const E = (() => {
       if (all) [[g.pa, g.st.a], [g.ph, g.st.h]].forEach(([id, f]) => {
         const prev = all.flatMap(d => d.games.filter(q => q !== g && q.st.final && (q.pa === id || q.ph === id)).map(q => (q.pa === id ? q.st.a : q.st.h)));
         if (prev.length >= 10 && f > Math.max(...prev)) out.push('⭐ ' + b(id) + ' scored a career-high ' + f);
+        else if (prev.length >= 10 && f < Math.min(...prev)) out.push('📉 ' + b(id) + ' scored a career-low ' + f);
+        else {
+          const ses = D.games.filter(q => q !== g && q.st.final && (q.pa === id || q.ph === id)).map(q => (q.pa === id ? q.st.a : q.st.h));
+          if (ses.length >= 10 && f < Math.min(...ses)) out.push('📉 ' + b(id) + ' scored a season-low ' + f);
+        }
       });
+      // the last regular-season meeting of two players: who took the season series
+      if (g.type === 'reg') {
+        const meet = D.reg.filter(q => (q.a === g.a && q.h === g.h) || (q.a === g.h && q.h === g.a));
+        if (meet.length >= 2 && meet.every(q => q.st.final) && meet.slice().sort((u, v) => v.day - u.day || (v === g) - (u === g))[0] === g) {
+          const wa = meet.filter(q => (q.st.a > q.st.h ? q.a : q.h) === g.a).length, wh = meet.length - wa;
+          out.push('🤜 ' + (wa === wh ? b(g.pa) + ' and ' + b(g.ph) + ' split the season series ' + wa + '–' + wh
+            : b(wa > wh ? g.pa : g.ph) + ' won the season series against ' + b(wa > wh ? g.ph : g.pa) + ' ' + Math.max(wa, wh) + '–' + Math.min(wa, wh)));
+        }
+      }
     } catch (e) { console.error(e); }
     return out;
   }
@@ -4326,9 +4361,17 @@ const E = (() => {
     if (/^pi8/.test(id)) return ['✔️ ' + W + ' clinched the 8 seed', '❌ ' + Lo + ' was eliminated'];
     const score = Math.max(inf.wh, inf.wl) + '–' + Math.min(inf.wh, inf.wl);
     const how = x.bo > 1 && !Math.min(inf.wh, inf.wl) ? ' in a sweep' : x.bo > 1 && down >= 2 ? ' after trailing by ' + down + ' games' : x.bo > 1 ? ' ' + score : '';
-    if (id === 'f') return ['🏆 ' + W + ' won the championship' + how];
+    if (id === 'f') {
+      // titles in a row, counting back through past seasons
+      let run = 1;
+      const all = allSeasonData(), me = pid(inf.winner);
+      if (all) for (const d of all.filter(d => d.season.n < D.season.n).sort((u, v) => v.season.n - u.season.n)) { const c = d.season.champion, ro = d.season.roster; if (c != null && (ro ? ro[c] : c) === me) run++; else break; }
+      return ['🏆 ' + W + ' won the championship' + how].concat(run > 1 ? ['👑 ' + (run === 2 ? 'Back-to-back titles' : run + ' titles in a row') + ' for ' + W] : []);
+    }
     return ['✔️ ' + W + ' won the series' + how, '❌ ' + Lo + ' was eliminated'];
   }
+  // who's #1 in each conference (or the league)
+  const leaders = rows => { const o = {}; if (L.confCount() > 1) confList().forEach(c => { o[c] = L.rankGroup(rows, L.confIds(c))[0].p; }); else o.all = L.rankGroup(rows, L.allIds())[0].p; return o; };
   // players in the playoffs for the first time ever (the series just set)
   function firstPlayoffPop(seats) {
     if (!seats.length) return [];
@@ -5518,7 +5561,7 @@ const E = (() => {
     const g = simRoll(g0);
     renderSheet(); render();
     if (g.st.final) { toast(finalMsg(g)); milestoneCheck(g); }
-    else if (g.st.n === 24) toast('Tied after regulation. Overtime!');
+    else { if (g.st.n === 24) toast('Tied after regulation. Overtime!'); liveCheck(g); }
   }
   // the 7 key is Auto roll (1-6 are the dice), when Auto roll is on in Settings
   document.addEventListener('keydown', e => {
