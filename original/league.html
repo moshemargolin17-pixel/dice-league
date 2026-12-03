@@ -3200,13 +3200,13 @@ const E = (() => {
     if (isUpset(g)) out.push({ cls: 'upset', short: 'Upset', full: 'Upset' });
     if (fin && (g.st.comeback || 0) >= SIT_PTS) out.push({ cls: 'comeback', short: 'Comeback', full: 'Comeback from ' + g.st.comeback + ' down' });
     if (fin && g.st.lc >= 5) out.push({ cls: 'lchg', short: g.st.lc + ' lead changes', full: g.st.lc + ' lead changes' });
-    recs.filter(r => r.p > 1).forEach(r => out.push({ cls: 'rec', short: '🏅 ' + ordn(r.p) + (r.lg ? ' all-time' : ' this season'), full: r.l, page: true }));
+    recs.filter(r => r.p > 1).forEach(r => out.push({ cls: 'rec', short: '🏅 Record', full: r.l }));
     const hn = h2hNote(g);
     if (hn) { const m = hn.match(/(\d+) straight/); out.push({ cls: 'h2h', page: true, short: /first win ever/.test(hn) ? 'First win ever' : /snapped/.test(hn) ? 'Streak snapped' : /never beaten/.test(hn) ? 'Never beaten' : m ? m[1] + ' straight' : 'Streak', full: hn }); }
     return out;
   }
   const gameBadge = (g, o) => { const n = gameNotes(g, o && o.gotn ? o.label || true : false).find(x => !x.page);
-    return n ? '<span class="gbadge gtag ' + n.cls + '"' + (n.full ? ' title="' + n.full.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;') + '"' : '') + '>' + n.short + '</span>' : ''; };
+    return n ? '<span class="gbadge gtag ' + n.cls + '"' + (n.full && n.cls !== 'rec' ? ' title="' + n.full.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;') + '"' : '') + '>' + n.short + '</span>' : ''; };
   // the notes at the top of a game page
   function gameNotePanel(g) {
     const list = gameNotes(g, false);
@@ -4079,8 +4079,7 @@ const E = (() => {
     ['bw', 'Biggest win', 1, g => Math.abs(g.st.a - g.st.h)],
     ['cb', 'Largest comeback', 1, g => g.st.comeback || 0],
     ['hc', 'Most combined points', 1, g => g.st.a + g.st.h],
-    ['lc', 'Fewest combined points', -1, g => g.st.a + g.st.h],
-    ['lch', 'Most lead changes', 1, g => g.st.lc || 0]
+    ['lc', 'Fewest combined points', -1, g => g.st.a + g.st.h]
   ];
   let HIST = null;
   function leagueHistory() {
@@ -4138,7 +4137,7 @@ const E = (() => {
     return pn >= 4 ? short(pw) + ' has won ' + pn + ' straight in this matchup' : '';
   }
   // the end-of-game note: the score and any league record
-  const finalMsg = g => 'Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h + recordsOf(g).map(r => ' · ' + r.l).join('');
+  const finalMsg = g => 'Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h + (recordsOf(g).length ? ' · 🏅 Record' : '');
 
   /* ---------- career rankings (all seasons): regular season and playoffs, each on its own ---------- */
   // where a player ranks among everyone who has played: rank by fn over the players in tot (ok: who qualifies); ties share a rank.
@@ -4287,12 +4286,12 @@ const E = (() => {
     } catch (e) { console.error(e); return []; }
   }
   const andList = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
-  // other moments in a finished game: a top-5 mark in league history or the season, a first-ever win or snapped head-to-head streak,
+  // other moments in a finished game: a record (top 5 in league history or the season; the game page says which), a first-ever win or snapped head-to-head streak,
   // a win streak of 5 or more (every game it goes on), a long streak snapped, a career-high score
   function gameLines(g) {
     const out = [], W = g.st.a > g.st.h ? g.pa : g.ph, Lo = W === g.pa ? g.ph : g.pa, b = id => '<b>' + esc(nm(id)) + '</b>';
     try {
-      recordsOf(g).forEach(r => out.push('🏅 ' + r.l));
+      if (recordsOf(g).length) out.push('🏅 Record');
       const hn = h2hNote(g); if (/first win ever|snapped/.test(hn)) out.push('🆚 ' + hn);
       // streaks this season, in the order played
       const mine = id => D.games.filter(q => q.st.final && (q.pa === id || q.ph === id)).sort((u, v) => u.day - v.day || (u === g) - (v === g));
