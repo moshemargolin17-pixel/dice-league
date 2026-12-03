@@ -492,6 +492,8 @@ html[data-design="app"] .h3{font-weight:800;font-size:16px}
 .gtag.gotn{background:var(--accent);color:var(--accent-ink)}
 .gtag.upset{background:#E8590C;color:#fff}
 .gtag.rival{background:#7048E8;color:#fff}
+.gtag.comeback{background:#2B8A3E;color:#fff}
+.gtag.lchg{background:#1971C2;color:#fff}
 .gcard.is-gotn{outline:2px solid var(--accent);outline-offset:-2px}
 .gtop{display:flex;justify-content:space-between;gap:8px;padding:10px 14px 4px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--gtop-bg)}
 html[data-design="app"] .gtop{padding:8px 14px;letter-spacing:.02em}
@@ -3110,14 +3112,12 @@ const E = (() => {
     const st = g.st, m = Math.abs(st.a - st.h);
     return 10 - 4 * m / CLOSE + 6 * st.ot + 0.6 * st.lc + 3 * (st.comeback || 0) / CLOSE + (isUpset(g) ? 2 : 0) + (g.type && g.type !== 'reg' ? 2 : 0);
   }
-  // Game of the Night: the most exciting final of a day (needs 2+ finals)
-  function gameOfNight(gs) {
-    const fin = gs.filter(g => g.st.final);
-    return fin.length < 2 ? null : fin.reduce((b, g) => (excitement(g) > excitement(b) ? g : b));
-  }
   const gameTags = (g, o) => { const t = [];
-    if (o && o.gotn) t.push('<span class="gtag gotn">★ Game of the Night</span>');
+    if (o && o.gotn) t.push('<span class="gtag gotn">★ Game of the Season</span>');
     if (isUpset(g)) t.push('<span class="gtag upset">Upset</span>');
+    // a comeback: won after trailing by SIT_PTS or more (same as the Comebacks stat); a back-and-forth game: 5+ lead changes
+    if (g.st.final && (g.st.comeback || 0) >= SIT_PTS) t.push('<span class="gtag comeback" title="Came back from ' + g.st.comeback + ' down">Comeback</span>');
+    if (g.st.final && g.st.lc >= 5) t.push('<span class="gtag lchg">' + g.st.lc + ' lead changes</span>');
     const rv = rivalTag(g); if (rv) t.push(rv);
     return t.length ? '<div class="gtags">' + t.join('') + '</div>' : ''; };
   function gameCard(g, o) {
@@ -3232,10 +3232,9 @@ const E = (() => {
       out += tip('<div class="banner">Press <strong>Start Day</strong> at the bottom left to start logging Day ' + day + '.</div>');
     }
     if (s.phase === 'reg') { const sc = scenarios(day); if (sc.length) out += '<div class="panel scen"><h3 class="h3" style="margin-bottom:6px">On the line ' + (s.day.active ? 'tonight' : 'Day ' + day) + '</h3>' + sc.map(t => '<div class="scl">' + t + '</div>').join('') + '</div>'; }
-    const gotn = gameOfNight(gs);
     const summary = gs.length + (gs.length === 1 ? ' game' : ' games') + (nFin ? ' · ' + nFin + ' final' : '') + (nLive ? ' · ' + nLive + ' live' : '');
     out += '<section class="section"><div class="shead"><h2 class="h2">' + esc(title) + '</h2><div class="pmuted" style="font-size:14px">' + summary + '</div></div>' +
-      '<div class="ggrid">' + (gs.map(g => gameCard(g, { gotn: gotn && g.id === gotn.id })).join('') || '<div class="banner">No games on this day.</div>') + '</div></section>';
+      '<div class="ggrid">' + (gs.map(g => gameCard(g)).join('') || '<div class="banner">No games on this day.</div>') + '</div></section>';
     return '<div class="stack">' + out + '</div>';
   }
   function dayBar() {
@@ -3371,7 +3370,7 @@ const E = (() => {
       const hs = best(g => hiLo(g)[0]), bw = best(g => hiLo(g)[0] - hiLo(g)[1]), cb = best(g => g.st.comeback || 0);
       const top = L.rankGroup(D.rows, L.allIds())[0];
       const tile = (lab, v, who, g) => '<div class="aw"' + (g ? ' data-act="game" data-n="' + s.n + '" data-id="' + g.id + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '><small>' + lab + '</small><b class="num">' + v + '</b><span class="aw-v">' + who + '</span></div>';
-      out += '<section class="cols wrap-cols"><div class="panel"><h3 class="h3" style="margin-bottom:8px">Game of the Season <small class="muted">Day ' + gos.day + '</small></h3><div class="ggrid one">' + gameCard(gos, { gotn: true }).replace('★ Game of the Night', '★ Game of the Season') + '</div></div>' +
+      out += '<section class="cols wrap-cols"><div class="panel"><h3 class="h3" style="margin-bottom:8px">Game of the Season <small class="muted">Day ' + gos.day + '</small></h3><div class="ggrid one">' + gameCard(gos, { gotn: true }) + '</div></div>' +
         '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Season highs</h3><div class="awgrid">' +
         tile('Best record', top.w + '–' + top.l, esc(pname(top.p))) +
         tile('Highest score', hiLo(hs)[0], esc(pname(W(hs))) + ' vs ' + esc(pname(Lo(hs))) + ' · Day ' + hs.day, hs) +
