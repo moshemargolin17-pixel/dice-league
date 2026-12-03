@@ -2312,10 +2312,12 @@ const E = (() => {
   function seedRank(rows, ids) {
     const byRecord = L.rankGroup(rows, ids);
     const per = linesNow().perDiv;
-    if (per) {   // the top `per` of each division make it, seeded by record; everyone else after them
+    if (per) {   // the top `per` of each division make it: division winners seeded first (by record), then the runners-up, then the 3rd places; everyone else after
       const divs = [...new Set(ids.map(L.divOf))];
-      const inn = divs.flatMap(d => L.rankGroup(rows, ids.filter(p => L.divOf(p) === d)).slice(0, per).map(r => r.p));
-      const order = L.rankGroup(rows, inn).concat(L.rankGroup(rows, ids.filter(p => !inn.includes(p))));
+      const ranked = divs.map(d => L.rankGroup(rows, ids.filter(p => L.divOf(p) === d)).map(r => r.p));
+      const inn = ranked.flatMap(r => r.slice(0, per));
+      const tiers = Array.from({ length: per }, (_, k) => L.rankGroup(rows, ranked.map(r => r[k]).filter(p => p != null)));
+      const order = tiers.flat().concat(L.rankGroup(rows, ids.filter(p => !inn.includes(p))));
       const lead = order[0];
       order.forEach(r => { r.gb = ((lead.w - r.w) + (r.l - lead.l)) / 2; });
       return order;
@@ -2887,7 +2889,7 @@ const E = (() => {
     const fin = two ? ' The conference champions meet in the Finals, best of 7.' : '';
     const home = ' The higher seed hosts games 1, 2, 5 and 7 of a best of 7, games 1, 2 and 5 of a best of 5, and games 1 and 3 of a best of 3.';
     if (ln.spots === 4) return 'The top 4' + per + ' make the playoffs: 1 plays 4 and 2 plays 3, best of 3, and the winners meet, best of 5.' + fin + home;
-    if (ln.spots === 6) return (ln.perDiv ? 'The top ' + ln.perDiv + ' in each division make the playoffs (6' + per + '), seeded 1–6 by record.' : 'The top 6' + per + ' make the playoffs.' + (ln.divSeed ? ' Division winners take the top seeds in order of record; the next best records take the rest.' : '')) +
+    if (ln.spots === 6) return (ln.perDiv ? 'The top ' + ln.perDiv + ' in each division make the playoffs (6' + per + '). The division winners are seeds 1 and 2, the runners-up 3 and 4, and the 3rd places 5 and 6, each pair by record.' : 'The top 6' + per + ' make the playoffs.' + (ln.divSeed ? ' Division winners take the top seeds in order of record; the next best records take the rest.' : '')) +
       ' Seeds 1 and 2 get a bye while 3 plays 6 and 4 plays 5, best of 3. Then 1 plays the 4–5 winner and 2 plays the 3–6 winner, best of 5, and those winners meet, best of 7.' + fin + home;
     return (ln.playIn ? 'The top 10' + per + ' make the postseason. Seeds 1–6 go straight to the playoffs; 7–10 play a play-in (single games) for the last two spots.' : 'The top 8' + per + ' make the playoffs.') +
       ' 1 plays 8, 4 plays 5, 3 plays 6 and 2 plays 7, and every round is best of 7.' + fin + home;
