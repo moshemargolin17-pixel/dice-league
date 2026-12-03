@@ -3907,7 +3907,7 @@ const E = (() => {
     '30:2x3': [{ div: 4, same: 2, other: 2 }, { div: 5, same: 3, other: 2 }],
   };
   // the season length picked when you choose a size and layout
-  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 36, '10:2x0': 30, '15:0x3': 50, '20:2x0': 56, '20:2x2': 60, '24:2x3': 52, '30:2x3': 80 };
+  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 36, '10:2x0': 30, '15:0x3': 50, '20:2x0': 56, '20:2x2': 68, '24:2x3': 52, '30:2x3': 80 };
   const SETUP_PLAYOFFS = { 5: [4], 10: [4, 6, 8], 12: [6, 8], 15: [6, 8] };   // by players per conference
   function shapeGames(sh) {
     const C = Math.max(1, sh.c), conf = sh.n / C, div = sh.d ? conf / sh.d : 0, f = sh.format;
@@ -3933,6 +3933,7 @@ const E = (() => {
     const fl = SETUP_FORMATS[formatKey(dr)];
     if (!(dr.fi >= 0 && dr.fi < fl.length)) { const want = SETUP_DEFAULT_GAMES[formatKey(dr)]; dr.fi = Math.max(0, fl.findIndex(fm => shapeGames(L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: fm })) === want)); }
     const cs = dr.n / Math.max(1, dr.c), pl = SETUP_PLAYOFFS[cs] || [4];
+    if (dr.poNew) { delete dr.poNew; if (formatKey(dr) === '20:2x2') { dr.spots = 6; dr.perDiv = 3; } }   // 20 players with divisions start on top 3 per division
     if (dr.perDiv && !(dr.d === 2 && cs === 10)) dr.perDiv = 0;   // top 3 per division: 2 divisions of 5 in a conference
     if (dr.perDiv) dr.spots = 6;
     if (!pl.includes(dr.spots)) dr.spots = pl[0];
@@ -5125,8 +5126,8 @@ const E = (() => {
   document.addEventListener('change', e => {
     if (e.target && /^ls(N|Split|Fmt|Po|Pi)$/.test(e.target.id)) {   // League setup choices
       const dr = setupDraft(), v = e.target.value;
-      if (e.target.id === 'lsN') { dr.n = +v; dr.fi = -1; }   // a new size or layout starts on its default season length
-      if (e.target.id === 'lsSplit') { const [c, d] = v.split('x').map(Number); dr.c = c; dr.d = d; dr.fi = -1; }
+      if (e.target.id === 'lsN') { dr.n = +v; dr.fi = -1; dr.poNew = true; }   // a new size or layout starts on its default season length
+      if (e.target.id === 'lsSplit') { const [c, d] = v.split('x').map(Number); dr.c = c; dr.d = d; dr.fi = -1; dr.poNew = true; }
       if (e.target.id === 'lsFmt') dr.fi = +v;
       if (e.target.id === 'lsPo') { if (v === 'd3') { dr.spots = 6; dr.perDiv = 3; } else { dr.spots = +v; dr.perDiv = 0; } }
       if (e.target.id === 'lsPi') dr.playIn = e.target.checked;
