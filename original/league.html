@@ -3211,7 +3211,7 @@ const E = (() => {
   function gameNotePanel(g) {
     const list = gameNotes(g, false);
     if (!list.length) return '';
-    return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span>' + (n.cls === 'gotn' || n.cls === 'upset' || n.cls === 'comeback' ? '' : '<span>' + n.full + '</span>') + '</div>').join('') + '</div>';
+    return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span>' + (n.cls === 'gotn' || n.cls === 'upset' || n.cls === 'comeback' || n.cls === 'lchg' ? '' : '<span>' + n.full + '</span>') + '</div>').join('') + '</div>';
   }
   function gameCard(g, o) {
     const st = g.st, live = st.live, fin = st.final;
