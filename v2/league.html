@@ -3343,8 +3343,7 @@ const E = (() => {
   // why a game was the Game of the Night: what added the most to its excitement, the biggest one in bold
   function gotnWhy(g) {
     const st = g.st, m = Math.abs(st.a - st.h), r = [];
-    // only what matters: overtime, a close finish, a real comeback (SIT_PTS+), 5+ lead changes, an upset
-    if (st.ot) r.push([6 * st.ot, st.ot === 1 ? 'Overtime' : st.ot + ' overtimes']);
+    // only what matters: a close finish, a real comeback (SIT_PTS+), 5+ lead changes, an upset (overtime already shows on the scoreboard)
     if (m <= CLOSE) r.push([10 - 4 * m / CLOSE, 'Decided by ' + m]);
     if ((st.comeback || 0) >= SIT_PTS) r.push([3 * st.comeback / CLOSE, 'Came back from ' + st.comeback + ' down']);
     if (st.lc >= 5) r.push([0.6 * st.lc, st.lc + ' lead changes']);
