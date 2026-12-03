@@ -983,7 +983,6 @@ button.cday:hover{background:var(--panel-2)}
 .ach b{font-size:15px}
 .ach small{color:var(--muted);font-size:12.5px}
 .ach-champ{background:var(--accent);color:var(--accent-ink)}
-.tbl td.odds{font-weight:700;font-variant-numeric:tabular-nums}
 .rivlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:10px}
 .riv{display:flex;flex-direction:column;gap:2px;background:var(--panel-2);border-radius:calc(var(--radius) - 2px);padding:10px 12px;min-width:0}
 .riv small{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
@@ -993,7 +992,11 @@ button.cday:hover{background:var(--panel-2)}
 .riv.top{background:#7048E8;color:#fff}
 .riv.top small,.riv.top .riv-meta{color:inherit;opacity:.85}
 .riv.top .teamlink{color:inherit}
-.msgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}
+.rk-tile{appearance:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.rk-tile:hover{filter:brightness(.97)}
+.rk-h{margin:4px 0 8px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.msgrid+.rk-h{margin-top:16px}
+.msgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px}
 .mst{display:flex;flex-direction:column;gap:2px;background:var(--panel-2);border-radius:calc(var(--radius) - 2px);padding:10px 12px}
 .mst small{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .mst b{font-size:24px}
@@ -1008,6 +1011,11 @@ button.cday:hover{background:var(--panel-2)}
 .wrap-hero h2{margin:2px 0 4px;font-family:var(--f-display);font-size:34px;line-height:1.1}
 .wrap-hero .teamlink{color:inherit}
 .ggrid.one{grid-template-columns:1fr}
+.odds-list{margin:4px 0 0;padding-left:20px;font-size:14px}
+.odds-list li{margin:3px 0}
+.odds-list li b{float:right;font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.odds-list .teamlink{font-weight:600}
+.aw-mvp .odds-list{color:inherit}
 .awgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:10px}
 .aw{display:flex;flex-direction:column;gap:3px;background:var(--panel-2);border-radius:calc(var(--radius) - 2px);padding:10px 12px;min-width:0}
 .aw>small{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
@@ -2258,7 +2266,7 @@ const E = (() => {
     const out = S.cfg.players.map(() => ({
       up: [0, 0], dn: [0, 0], hm: [0, 0], aw: [0, 0], cl: [0, 0], ot: [0, 0], cu: [0, 0], ld: [[0, 0], [0, 0], [0, 0]], tr: [[0, 0], [0, 0], [0, 0]],
       r90: [0, 0], r100: [0, 0], ra80: [0, 0], per: [[0, 0], [0, 0], [0, 0]], rest: [[0, 0], [0, 0]],
-      cb: 0, bl: 0, bo: 0, blo: 0, b90: 0, b100: 0, otw: 0, gp: 0, wins: 0, losses: 0, pf: 0, pa: 0, hpf: 0, apf: 0,
+      cb: 0, bl: 0, bo: 0, blo: 0, b90: 0, b100: 0, otw: 0, tl: 0, tt: 0, gp: 0, wins: 0, losses: 0, pf: 0, pa: 0, hpf: 0, apf: 0,
       q: [0, 0, 0, 0], qa: [0, 0, 0, 0], qw: [0, 0, 0, 0], qbest: null, qworst: null, qbm: null, qwm: null, mg: 0, mw: 0, ml: 0, lo: null, loG: null, seq: [], gl: {}
     }));
     const lastDay = {};
@@ -2284,7 +2292,7 @@ const E = (() => {
         const lk = id + ':' + n;
         if (lastDay[lk] != null) { const more = g.day - lastDay[lk] > 2 ? 1 : 0; tally('rest' + more, r.rest[more]); }
         lastDay[lk] = g.day;
-        r.gp++; r.mg += m; r.pf += mine; r.pa += theirs; if (sd === 'h') r.hpf += mine; else r.apf += mine;
+        r.gp++; r.tl += (sd === 'a' ? g.st.leadA : g.st.leadH) || 0; r.tt += (sd === 'a' ? g.st.leadH : g.st.leadA) || 0; r.mg += m; r.pf += mine; r.pa += theirs; if (sd === 'h') r.hpf += mine; else r.apf += mine;
         if (won) { r.wins++; r.mw += m; } else { r.losses++; r.ml += -m; }
         if (r.lo == null || mine < r.lo) { r.lo = mine; r.loG = x; }
         for (let i = 0; i < 4; i++) {
@@ -2344,20 +2352,25 @@ const E = (() => {
   }
   // Seed order in a conference. Top 6 with divisions: division winners first (by record), then everyone else.
   const confRank = (rows, c) => seedRank(rows, L.confIds(c));
-  // Playoff odds: the rest of the regular season, the play-in and the playoffs played out 500 times.
-  // Each game goes by the two records so far (pulled toward .500) plus a small home edge. Kept until a game ends.
+  // Season odds: the rest of the regular season (and, with playoffs, the play-in and the playoffs) played out 500 times.
+  // Each simulated score goes by what the scorer averages and what the other player allows, plus some luck and a small home edge.
+  // Counts who wins the title and each season award. Kept until a game ends.
   let ODDS = null;
-  function playoffOdds() {
+  function seasonOdds() {
     const s = D.season, ln = L.lines();
-    if (!D.cur || s.phase !== 'reg' || !ln) return null;
+    if (!D.cur || s.phase !== 'reg') return null;
     const fin = D.reg.filter(g => g.st.final), left = D.reg.filter(g => !g.st.final);
+    if (!fin.length) return null;
     const key = s.n + ':' + fin.length + ':' + fin.reduce((t, g) => t + g.st.a * 3 + g.st.h, 0);
     if (ODDS && ODDS.key === key) return ODDS.res;
     const base = fin.map(g => ({ day: g.day, idx: g.idx, a: g.a, h: g.h, st: { final: true, a: g.st.a, h: g.st.h } }));
-    const avg = fin.length ? Math.round(fin.reduce((t, g) => t + g.st.a + g.st.h, 0) / fin.length / 2) : 20;
-    const str = D.rows.map(r => Math.log((r.w + 5) / (r.l + 5)));
-    const pHome = (a, h) => 1 / (1 + Math.exp(-(str[h] - str[a] + 0.12)));
-    const win = (hi, lo, bo) => { const need = Math.ceil(bo / 2); let x = 0, y = 0; for (let k = 0; x < need && y < need; k++) { if (Math.random() < pHome(k % 2 ? hi : lo, k % 2 ? lo : hi) === (k % 2 === 0)) x++; else y++; } return x >= need ? hi : lo; };
+    const avg = fin.reduce((t, g) => t + g.st.a + g.st.h, 0) / fin.length / 2, sd = CLOSE * 2;
+    // averages pulled toward the league average by 5 games
+    const ppg = D.rows.map(r => (r.pf + avg * 5) / (r.gp + 5)), opp = D.rows.map(r => (r.pa + avg * 5) / (r.gp + 5));
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    const score = (sc, op, home) => Math.max(0, Math.round((ppg[sc] + opp[op]) / 2 + (home ? CLOSE / 6 : -CLOSE / 6) + gauss() * sd));
+    const play = (a, h) => { let x = score(a, h, false), y = score(h, a, true); if (x === y) { if (Math.random() < 0.5) x++; else y++; } return [x, y]; };
+    const win = (hi, lo, bo) => { const need = Math.ceil(bo / 2); let x = 0, y = 0; for (let k = 0; x < need && y < need; k++) { const home = k % 2 ? lo : hi, away = home === hi ? lo : hi, [sa, sh] = play(away, home); if ((sh > sa ? home : away) === hi) x++; else y++; } return x >= need ? hi : lo; };
     const series = (hi, lo, r) => win(hi, lo, L.seriesBo(r));
     const bracket = f => {
       if (f.length >= 8) { const w = L.R1_PAIRS.map(([x, y]) => series(f[x - 1], f[y - 1], 1)); return series(series(w[0], w[1], 2), series(w[2], w[3], 2), 3); }
@@ -2365,26 +2378,40 @@ const E = (() => {
       if (f.length >= 4) return series(series(f[0], f[3], 2), series(f[1], f[2], 2), 3);
       return f.length >= 2 ? series(f[0], f[1], 3) : f[0];
     };
-    const made = D.rows.map(() => 0), title = D.rows.map(() => 0), RUNS = 500;
+    const zero = () => D.rows.map(() => 0), title = zero(), aw = Object.fromEntries(AWARDS.map(k => [k, zero()])), RUNS = 500;
     for (let k = 0; k < RUNS; k++) {
-      const games = base.concat(left.map(g => { const hw = Math.random() < pHome(g.a, g.h); return { day: g.day, idx: g.idx, a: g.a, h: g.h, st: { final: true, a: hw ? avg - 3 : avg + 3, h: hw ? avg + 3 : avg - 3 } }; }));
-      const rows = L.standings(games), champs = [];
-      confList().forEach(c => {
-        const sd = confRank(rows, c).map(r => r.p);
+      const games = base.concat(left.map(g => { const [x, y] = play(g.a, g.h); return { day: g.day, idx: g.idx, a: g.a, h: g.h, st: { final: true, a: x, h: y } }; }));
+      const rows = L.standings(games);
+      const ar = awardRaces({ season: s, rows, reg: games });
+      if (ar) AWARDS.forEach(a => { if (ar[a][0]) aw[a][ar[a][0].p]++; });
+      if (!ln) continue;
+      const champs = confList().map(c => {
+        const sdd = confRank(rows, c).map(r => r.p);
         let f;
         if (ln.playIn) {
-          const w78 = win(sd[6], sd[7], 1), l78 = w78 === sd[6] ? sd[7] : sd[6];
-          f = sd.slice(0, 6).concat([w78, win(l78, win(sd[8], sd[9], 1), 1)]);
-        } else f = sd.slice(0, ln.spots);
-        f.forEach(p => { made[p]++; });
-        champs.push(bracket(f));
+          const w78 = win(sdd[6], sdd[7], 1), l78 = w78 === sdd[6] ? sdd[7] : sdd[6];
+          f = sdd.slice(0, 6).concat([w78, win(l78, win(sdd[8], sdd[9], 1), 1)]);
+        } else f = sdd.slice(0, ln.spots);
+        return bracket(f);
       });
       title[champs.length > 1 ? series(champs[0], champs[1], 4) : champs[0]]++;
     }
-    ODDS = { key, res: { made: made.map(x => x / RUNS), title: title.map(x => x / RUNS) } };
+    const top = arr => arr.map((c, p) => ({ p, v: c / RUNS })).filter(x => x.v > 0).sort((x, y) => y.v - x.v).slice(0, 5);
+    ODDS = { key, res: { title: ln ? top(title) : null, awards: Object.fromEntries(AWARDS.map(a => [a, top(aw[a])])) } };
     return ODDS.res;
   }
-  const fmtOdds = x => (x >= 1 ? '>99%' : x <= 0 ? '<1%' : x < 0.01 ? '<1%' : x > 0.99 ? '>99%' : Math.round(x * 100) + '%');
+  // The odds on the Stats page: top 5 to win the title and each award
+  function oddsPanel() {
+    let o = null;
+    try { o = seasonOdds(); } catch (e) { console.error(e); }
+    if (!o) return '';
+    const link = p => '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
+    const card = (ic, lab, list, cls) => '<div class="aw odds-card' + (cls ? ' ' + cls : '') + '"><small><span aria-hidden="true">' + ic + '</span> ' + lab + '</small>' +
+      (list.length ? '<ol class="odds-list">' + list.map(x => '<li>' + link(x.p) + '<b>' + fmtOdds(x.v) + '</b></li>').join('') + '</ol>' : '<span class="aw-v">No one yet</span>') + '</div>';
+    return '<section class="panel odds"><h3 class="h3" style="margin-bottom:4px">Odds <small class="muted">top 5</small></h3><p class="pmuted" style="margin:0 0 10px;font-size:13px">From playing out the rest of the season 500 times. Updates after every game.</p><div class="awgrid">' +
+      (o.title ? card('🏆', 'Title', o.title, 'aw-mvp') : '') + AWARDS.map(k => card(ACH[k].ic, ACH[k].short || ACH[k].name, o.awards[k])).join('') + '</div></section>';
+  }
+  const fmtOdds = x => (x > 0.99 ? '>99%' : x < 0.01 ? '<1%' : Math.round(x * 100) + '%');
   const confList = () => Array.from({ length: L.confCount() }, (_, i) => i);
   const divList = () => Array.from({ length: L.divCount() }, (_, i) => i);
   // Where a seat sits, for labels: "Atlantic · East", "East", "Atlantic" or nothing, depending on the league.
@@ -3271,10 +3298,7 @@ const E = (() => {
     if (S.standDayN !== s.n || !regDays.includes(S.standDay)) S.standDay = null;
     const past = S.standDay != null && S.standDay < regDays[regDays.length - 1] ? S.standDay : null;
     const rows = past != null ? L.standings(D.reg.filter(g => g.day <= past)) : D.rows;
-    let odds = null;
-    try { odds = S.standView === 'conf' && past == null ? playoffOdds() : null; } catch (e) { console.error(e); }
-    const oddsOn = !!odds;
-    const cols = '<tr><th class="l">#</th><th class="l">Player</th><th>W</th><th>L</th><th>PCT</th><th>GB</th><th>Home</th><th>Away</th>' + (divs ? '<th>Div</th>' : '') + (two ? '<th>Conf</th><th>Inter</th>' : '') + '<th>PF/G</th><th>PA/G</th><th>Diff</th><th>L10</th><th>Strk</th>' + (oddsOn ? '<th title="Chance to make the playoffs (through the play-in too), from 500 run-throughs of the rest of the season">Playoffs</th><th title="Chance to win the championship">Title</th>' : '') + '</tr>';
+    const cols = '<tr><th class="l">#</th><th class="l">Player</th><th>W</th><th>L</th><th>PCT</th><th>GB</th><th>Home</th><th>Away</th>' + (divs ? '<th>Div</th>' : '') + (two ? '<th>Conf</th><th>Inter</th>' : '') + '<th>PF/G</th><th>PA/G</th><th>Diff</th><th>L10</th><th>Strk</th>' + '</tr>';
     // each player's place in their conference: the seed they'd have now (shown as a chip in the division view)
     const confPlace = {}; confList().forEach(c => confRank(rows, c).forEach((r, i) => { confPlace[r.p] = i + 1; }));
     // the seed a player actually has: once the playoff field is set (after the play-in), its order; during the play-in, only the
@@ -3293,7 +3317,7 @@ const E = (() => {
         '<td>' + r.w + '</td><td>' + r.l + '</td><td>' + fmtPct(r.pct) + '</td><td>' + (r.gb === 0 ? '—' : r.gb.toFixed(1)) + '</td>' +
         '<td>' + r.hw + '–' + r.hl + '</td><td>' + r.aw + '–' + r.al + '</td>' + (divs ? '<td>' + r.dw + '–' + r.dl + '</td>' : '') + (two ? '<td>' + r.cw + '–' + r.cl + '</td><td>' + r.iw + '–' + r.il + '</td>' : '') +
         '<td>' + (r.gp ? (r.pf / gp).toFixed(1) : '—') + '</td><td>' + (r.gp ? (r.pa / gp).toFixed(1) : '—') + '</td><td class="' + (r.diff > 0 ? 'pos' : r.diff < 0 ? 'neg' : '') + '">' + (r.gp ? (r.diff > 0 ? '+' : '') + (r.diff / gp).toFixed(1) : '—') + '</td>' +
-        '<td>' + r.l10[0] + '–' + r.l10[1] + '</td><td>' + r.streak + '</td>' + (oddsOn ? '<td class="odds">' + fmtOdds(odds.made[r.p]) + '</td><td class="odds">' + fmtOdds(odds.title[r.p]) + '</td>' : '') + '</tr>';
+        '<td>' + r.l10[0] + '–' + r.l10[1] + '</td><td>' + r.streak + '</td>' + '</tr>';
     };
     const table = (title, ranked, opts) => '<div class="panel"><h3 class="h3" style="margin-bottom:8px">' + title + '</h3><div class="tscroll"><table class="tbl stick2">' + cols + ranked.map((r, i) => line(r, i, opts)).join('') + '</table></div></div>';
     const key = L.lines() && past == null ? '<div class="legend pmuted clkey">' + markKeys().map(k => '<span><span class="cl cl-' + k + '">' + k + '</span>' + MARK_SHORT()[k] + '</span>').join('') + '</div>' : '';
@@ -3455,7 +3479,9 @@ const E = (() => {
     const gs = D.games.filter(g => g.day === day).sort((x, y) => x.idx - y.idx);
     const nf = gs.filter(g => g.st.final).length;
     out += '<div class="shead"><h3 class="h3" style="color:var(--page-ink)">Day ' + day + (D.cur && day === curDay && s.phase !== 'done' ? (s.day.active ? ' · Today' : (tipsOn() ? ' · Up next' : '')) : '') + '</h3><div class="pmuted" style="font-size:14px">' + gs.length + (gs.length === 1 ? ' game' : ' games') + (nf ? ' · ' + nf + ' final' : '') + (D.cur && day !== curDay && s.phase !== 'done' ? ' · <button type="button" class="linkbtn" data-act="gday" data-v="' + curDay + '">Back to Day ' + curDay + '</button>' : '') + '</div></div>';
-    if (gs.length || !planned.has(day)) out += '<div class="ggrid">' + gs.map(gameCard).join('') + '</div>';
+    // Game of the Night is marked on every day, past days too
+    const gotn = gameOfNight(gs);
+    if (gs.length || !planned.has(day)) out += '<div class="ggrid">' + gs.map(g => gameCard(g, { gotn: gotn && g.id === gotn.id })).join('') + '</div>';
     if (!gs.length && planned.has(day) && planG) {   // a playoff day that's on the calendar: its games, matchups as far as they're known
       const games = Object.entries(planG.days).filter(([, ds]) => ds.includes(day)).map(([id, ds]) => ({ id, no: ds.indexOf(day) + 1 }));
       out += '<div class="ggrid">' + games.map(({ id, no }) => planCard(id, no)).join('') + '</div>';
@@ -3663,6 +3689,10 @@ const E = (() => {
       if (fin.length) {
         const a = pts(x.hi) / fin.length, b = pts(x.lo) / fin.length, d = a - b, pa = a + b ? Math.round(a / (a + b) * 100) : 50;
         stats += '<div class="sxbar"><div class="sxbarh"><b>' + a.toFixed(1) + '</b><small>Points per game</small><b>' + b.toFixed(1) + '</b></div><div class="sxtrack"><i style="width:' + pa + '%"></i><i style="width:' + (100 - pa) + '%"></i></div></div>';
+        // time ahead and behind per game, the same tug-of-war bars (one player's trailing is the other's leading)
+        const lead = (p, ahead) => fin.reduce((t, g) => t + ((g.h === p) === ahead ? g.st.leadH : g.st.leadA), 0) / fin.length;
+        const bar = (lab, u, w, low) => { const pu = u + w ? Math.round(u / (u + w) * 100) : 50; return '<div class="sxbar"><div class="sxbarh"><b>' + fmtLead(u) + '</b><small>' + lab + '</small><b>' + fmtLead(w) + '</b></div><div class="sxtrack' + (low ? ' low' : '') + '"><i style="width:' + pu + '%"></i><i style="width:' + (100 - pu) + '%"></i></div></div>'; };
+        stats += bar(LEAD_W + ' leading per game', lead(x.hi, true), lead(x.lo, true)) + bar(LEAD_W + ' trailing per game', lead(x.hi, false), lead(x.lo, false));
       }
       if (stats) body += '<div class="sxsec"><h3 class="h3">Series stats</h3>' + stats + '</div>';
     }
@@ -3772,14 +3802,14 @@ const E = (() => {
     if (career) {
       const po = mineAll.filter(x => x.g.type !== 'reg'), pw = po.filter(x => winId(x.g) === id).length;
       out += '<div class="shead"><h2 class="h2">' + esc(pl.name) + '</h2><div class="pmuted">Career · ' + car.t.seasons + (car.t.seasons === 1 ? ' season' : ' seasons') + (p < 0 ? ' · not playing this season' : '') + '</div></div>';
-      out += '<div class="panel"><div class="kv">' + kv('Record', w + '–' + l) + kv('Win %', gp ? fmtPct(w / gp) : '—') + kv('Postseason', pw + '–' + (po.length - pw)) + kv('Titles', car.t.titles) + kv('Points / game', avgTxt(pSit.pf, gp)) + kv('Allowed / game', avgTxt(pSit.pa, gp)) + kv('Average margin', signed(pSit.mg, gp)) + kv('Margin of victory', pSit.wins ? '+' + (pSit.mw / pSit.wins).toFixed(1) : '—') + '</div></div>';
+      out += '<div class="panel"><div class="kv">' + kv('Record', w + '–' + l) + kv('Win %', gp ? fmtPct(w / gp) : '—') + kv('Postseason', pw + '–' + (po.length - pw)) + kv('Titles', car.t.titles) + kv('Points / game', avgTxt(pSit.pf, gp)) + kv('Allowed / game', avgTxt(pSit.pa, gp)) + kv('Average margin', signed(pSit.mg, gp)) + kv('Margin of victory', pSit.wins ? '+' + (pSit.mw / pSit.wins).toFixed(1) : '—') + kv(LEAD_W + ' leading / game', pSit.gp ? fmtLead(pSit.tl / pSit.gp) : '—') + kv(LEAD_W + ' trailing / game', pSit.gp ? fmtLead(pSit.tt / pSit.gp) : '—') + '</div></div>';
     } else {
       const r = D.rows[p], g1 = r.gp || 1;
       const rank = confRank(D.rows, L.confOf(p)).findIndex(x => x.p === p) + 1;
       out += '<div class="shead"><h2 class="h2">' + esc(pl.name) + '</h2><div class="pmuted">' + (groupLabel(p) ? groupLabel(p) + ' · ' : '') + '#' + rank + (L.confCount() > 1 ? ' in conference' : ' in the league') + '</div></div>';
       const played = D.rows.filter(x => x.gp > 0);
       const ppgRank = r.gp ? 1 + played.filter(x => x.pf / x.gp > r.pf / g1).length : 0, oppRank = r.gp ? 1 + played.filter(x => x.pa / x.gp < r.pa / g1).length : 0;
-      out += '<div class="panel"><div class="kv">' + kv('Record', r.w + '–' + r.l) + kv('Win %', fmtPct(r.pct)) + kv('Streak', r.streak) + kvr('Points / game', r.gp ? (r.pf / g1).toFixed(1) : '—', ppgRank) + kvr('Allowed / game', r.gp ? (r.pa / g1).toFixed(1) : '—', oppRank) + kv('Average margin', signed(pSit.mg, gp)) + kv('Margin of victory', pSit.wins ? '+' + (pSit.mw / pSit.wins).toFixed(1) : '—') + '</div></div>';
+      out += '<div class="panel"><div class="kv">' + kv('Record', r.w + '–' + r.l) + kv('Win %', fmtPct(r.pct)) + kv('Streak', r.streak) + kvr('Points / game', r.gp ? (r.pf / g1).toFixed(1) : '—', ppgRank) + kvr('Allowed / game', r.gp ? (r.pa / g1).toFixed(1) : '—', oppRank) + kv('Average margin', signed(pSit.mg, gp)) + kv('Margin of victory', pSit.wins ? '+' + (pSit.mw / pSit.wins).toFixed(1) : '—') + kv(LEAD_W + ' leading / game', pSit.gp ? fmtLead(pSit.tl / pSit.gp) : '—') + kv(LEAD_W + ' trailing / game', pSit.gp ? fmtLead(pSit.tt / pSit.gp) : '—') + '</div></div>';
     }
     out += '<section class="cols"><div class="panel"><h3 class="h3">Splits</h3><div class="tscroll"><table class="tbl"><tr><th class="l">Split</th><th>W–L</th></tr>' +
       [['Home', pSit.hm[0], pSit.hm[1]], ['Away', pSit.aw[0], pSit.aw[1]], ['Division', dw, dl], ['Conference', cw, cl], ['Interconference', iw, il], ['Last 10', last10.filter(Boolean).length, last10.filter(x => !x).length]].map(x => '<tr><td class="l">' + x[0] + '</td><td>' + x[1] + '–' + x[2] + '</td></tr>').join('') +
@@ -3970,7 +4000,7 @@ const E = (() => {
   }
   /* ---------- rivalries ---------- */
   // Every pair of players by all the games they've played each other (the seasons loaded so far).
-  // Heat: meetings, close games, overtimes and playoff series, cooled when one side has won most of them. 4+ meetings.
+  // Heat: meetings, close games, overtimes and playoff series, cooled when one side has won most of them. 8+ meetings.
   let RIV = null;
   function rivalData() {
     const ns = S.cfg.seasons.includes(S.season.n) ? S.cfg.seasons : S.cfg.seasons.concat(S.season.n);
@@ -3986,17 +4016,18 @@ const E = (() => {
       if (g.st.ot) r.ot++;
       if (g.sid && g.type === 'po') r.ser[d.season.n + ':' + g.sid] = 1;
     }));
-    const list = Object.values(pairs).filter(r => r.g >= 4);
+    const list = Object.values(pairs).filter(r => r.g >= 8);
     list.forEach(r => { r.po = Object.keys(r.ser).length; r.heat = (r.g + 1.5 * r.close + 2 * r.ot + 6 * r.po) * (1 - 0.5 * Math.abs(r.w[0] - r.w[1]) / r.g); });
     RIV = { key, pairs: list.sort((a, b) => b.heat - a.heat) };
     return RIV.pairs;
   }
   const topRival = id => rivalData().find(r => r.x === id || r.y === id) || null;
-  // a game between the league's 5 hottest rivalries (the ones in Top rivalries on the Stats page), each the other's top rival
+  // a game between the league's 2 hottest rivalries, each the other's top rival, who have met in the playoffs or played 5+ close games
   function rivalTag(g) {
     if (g.pa == null || !HOME_D) return '';
     const x = Math.min(g.pa, g.ph), y = Math.max(g.pa, g.ph), is = r => r && r.x === x && r.y === y;
-    return rivalData().slice(0, 5).some(is) && is(topRival(g.pa)) && is(topRival(g.ph)) ? '<span class="gtag rival" title="One of the league’s top 5 rivalries">Rivalry</span>' : '';
+    const r = rivalData().slice(0, 2).find(is);
+    return r && (r.po >= 1 || r.close >= 5) && is(topRival(g.pa)) && is(topRival(g.ph)) ? '<span class="gtag rival" title="One of the league’s top 2 rivalries">Rivalry</span>' : '';
   }
   const rivLine = (r, id) => { const me = r.x === id ? 0 : 1, opp = me ? r.x : r.y;
     return { opp, rec: r.w[me] + '–' + r.w[1 - me], meta: r.g + ' games · ' + r.close + ' close' + (r.ot ? ' · ' + r.ot + ' OT' : '') + (r.po ? ' · ' + r.po + (r.po === 1 ? ' playoff series' : ' playoff series') : '') }; };
@@ -4016,20 +4047,56 @@ const E = (() => {
       list.map(r => '<tr><td class="l">' + pLink(r.x) + ' <span class="muted">vs</span> ' + pLink(r.y) + '</td><td>' + r.w[0] + '–' + r.w[1] + '</td><td>' + r.g + '</td><td>' + r.close + '</td><td>' + r.ot + '</td><td>' + r.po + '</td></tr>').join('') + '</table></div></div>';
   }
 
-  /* ---------- career rankings (regular season, all seasons) ---------- */
-  // where a player ranks among everyone who has played in the league: wins, games, points, win % (25+ games) and titles
+  /* ---------- career rankings (all seasons): regular season and playoffs, each on its own ---------- */
+  // where a player ranks among everyone who has played: rank by fn over the players in tot (ok: who qualifies); ties share a rank.
+  // The full ranking is kept for the tap-through (key, title; fmt: how a value is shown).
+  function rankIn(tot, id, fn, ok, key, title, fmt) {
+    const pool = Object.keys(tot).map(Number).filter(i => (!ok || ok(tot[i])) && fn(tot[i]) > 0).sort((a, b) => fn(tot[b]) - fn(tot[a]) || nm(a).localeCompare(nm(b)));
+    S.statW = S.statW || {};
+    S.statW[key] = { title, note: 'All-time, every season played.', rows: pool.map(i => ({ id: i, txt: String(fmt(tot[i])) })), attr: ' data-career="1"', low: false };
+    const me = tot[id];
+    if (!me || (ok && !ok(me))) return { key, need: true };
+    const v = fn(me); if (!v) return { key, none: true };
+    return { key, r: 1 + pool.filter(i => fn(tot[i]) > v).length, tie: pool.filter(i => fn(tot[i]) === v).length > 1 };
+  }
+  // a tile: the number and the place (tap for the full ranking)
+  const rankTile = (lab, val, rk, need) => '<button type="button" class="mst rk-tile" data-act="rank" data-k="' + rk.key + '" title="See the full ranking"><small>' + lab + '</small><b class="num">' + val + '</b><span class="ms-next">' +
+    (rk.need ? need : rk.none ? 'Not ranked yet' : (rk.r === 1 ? '🥇 ' : rk.r === 2 ? '🥈 ' : rk.r === 3 ? '🥉 ' : '') + (rk.tie ? 'T-' : '') + ordn(rk.r)) + ' ›</span></button>';
+  // playoff totals per player (profile id) over every season loaded: games, wins, points, series won, titles (play-in games don't count)
+  function playoffTotals(all) {
+    const pt = {}, T = id => (pt[id] = pt[id] || { w: 0, l: 0, gp: 0, pf: 0, ser: 0, titles: 0 });
+    all.forEach(d => {
+      const ro = d.season.roster, idOf = p => (ro ? ro[p] : p);
+      d.games.forEach(g => { if (!g.st.final || g.type !== 'po') return;
+        [[g.pa, g.st.a, g.st.h], [g.ph, g.st.h, g.st.a]].forEach(([i, f, a]) => { const t = T(i); t.gp++; t.pf += f; if (f > a) t.w++; else t.l++; }); });
+      ((d.season.post || {}).series || []).filter(x => x.round >= 1).forEach(x => { const inf = seriesInfo(d, x); if (inf.done && inf.winner != null) T(idOf(inf.winner)).ser++; });
+      if (d.season.champion != null) T(idOf(d.season.champion)).titles++;
+    });
+    return pt;
+  }
   function careerRankPanel(id) {
-    const ids = S.cfg.players.map((pl, i) => i).filter(i => !S.cfg.players[i].deleted);
-    const tot = {}; ids.forEach(i => { const t = careerOf(i).t; if (t.gp) tot[i] = t; });
+    const tot = {}; S.cfg.players.forEach((pl, i) => { if (pl.deleted) return; const t = careerOf(i).t; if (t.gp) tot[i] = t; });
     const me = tot[id];
     if (!me) return '';
-    const rankOf = (fn, ok) => { const pool = Object.keys(tot).map(Number).filter(i => !ok || ok(tot[i])); if (ok && !ok(me)) return null;
-      const v = fn(me); if (!v) return { none: true };
-      return { r: 1 + pool.filter(i => fn(tot[i]) > v).length, tie: pool.filter(i => fn(tot[i]) === v).length > 1, of: pool.length }; };
-    const tile = (lab, val, rk) => '<div class="mst"><small>' + lab + '</small><b class="num">' + val + '</b><span class="ms-next">' + (!rk ? 'Needs 25 games' : rk.none ? 'Not ranked yet' : (rk.r === 1 ? '🥇 ' : rk.r === 2 ? '🥈 ' : rk.r === 3 ? '🥉 ' : '') + (rk.tie ? 'T-' : '') + ordn(rk.r) + ' of ' + rk.of) + '</span></div>';
-    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings <small class="muted">all-time, regular season</small></h3><div class="msgrid">' +
-      tile('Wins', me.w.toLocaleString(), rankOf(t => t.w)) + tile('Games', me.gp.toLocaleString(), rankOf(t => t.gp)) + tile('Points', me.pf.toLocaleString(), rankOf(t => t.pf)) +
-      tile('Win %', fmtPct(me.w / me.gp), rankOf(t => t.w / t.gp, t => t.gp >= 25)) + tile('Titles', me.titles, rankOf(t => t.titles)) + '</div></div>';
+    const reg = '<h4 class="rk-h">Regular season</h4><div class="msgrid">' +
+      rankTile('Wins', me.w.toLocaleString(), rankIn(tot, id, t => t.w, null, 'crw', 'All-time wins · regular season', t => t.w.toLocaleString())) +
+      rankTile('Games', me.gp.toLocaleString(), rankIn(tot, id, t => t.gp, null, 'crg', 'All-time games · regular season', t => t.gp.toLocaleString())) +
+      rankTile('Points', me.pf.toLocaleString(), rankIn(tot, id, t => t.pf, null, 'crp', 'All-time points · regular season', t => t.pf.toLocaleString())) +
+      rankTile('Win %', fmtPct(me.w / me.gp), rankIn(tot, id, t => t.w / t.gp, t => t.gp >= 25, 'crpct', 'All-time win % · regular season (25+ games)', t => fmtPct(t.w / t.gp)), 'Needs 25 games') + '</div>';
+    const all = allSeasonData();
+    let po;
+    if (all === null) po = '<div class="loading">Loading all seasons…</div>';
+    else {
+      const pt = playoffTotals(all), m = pt[id];
+      po = !m ? '<p class="pmuted" style="margin:0">No playoff games yet.</p>' : '<div class="msgrid">' +
+        rankTile('Wins', m.w, rankIn(pt, id, t => t.w, null, 'cpw', 'All-time wins · playoffs', t => t.w)) +
+        rankTile('Games', m.gp, rankIn(pt, id, t => t.gp, null, 'cpg', 'All-time games · playoffs', t => t.gp)) +
+        rankTile('Points', m.pf.toLocaleString(), rankIn(pt, id, t => t.pf, null, 'cpp', 'All-time points · playoffs', t => t.pf.toLocaleString())) +
+        rankTile('Win %', fmtPct(m.w / m.gp), rankIn(pt, id, t => t.w / t.gp, t => t.gp >= 10, 'cppct', 'All-time win % · playoffs (10+ games)', t => fmtPct(t.w / t.gp)), 'Needs 10 games') +
+        rankTile('Series won', m.ser, rankIn(pt, id, t => t.ser, null, 'cps', 'All-time playoff series won', t => t.ser)) +
+        rankTile('Titles', m.titles, rankIn(pt, id, t => t.titles, null, 'cpt', 'All-time titles', t => t.titles)) + '</div>';
+    }
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Career rankings <small class="muted">all-time</small></h3>' + reg + '<h4 class="rk-h">Playoffs</h4>' + po + '</div>';
   }
 
   // a player's achievements over every season (past seasons load on demand)
@@ -4087,6 +4154,9 @@ const E = (() => {
   const cntDef = (k, l, t, low) => ({ k, l, t, g: k, low, v: r => (r.gp ? r[k] : null), f: r => r[k] });
   const avgDef = (k, l, t, calc, low, signed) => ({ k, l, t, low, v: calc, f: r => { const v = calc(r); return v == null ? '—' : (signed && v > 0 ? '+' : '') + v.toFixed(1); } });
   const perGame = (r, v) => (r.gp ? v / r.gp : null);
+  // time ahead / behind on the game clock, as minutes:seconds
+  const LEAD_W = 'Minutes', fmtLead = v => L.fmtClock(v);
+  const leadDef = (k, l, t, calc, low) => ({ k, l, t, low, v: calc, f: r => { const v = calc(r); return v == null ? '—' : fmtLead(v); } });
   const quarterDef = (k, l, t, get, low, signed) => ({ k, l, t, low, one: get, v: r => (get(r) ? get(r).v : null), f: r => { const x = get(r); return x ? (signed && x.v > 0 ? '+' : '') + x.v + ' (' + qLabel(x.q) + ')' : '—'; } });
   // home and away first, then the .500 splits and close games (no overtime or blown leads here)
   const STAT_SIT = [
@@ -4099,7 +4169,9 @@ const E = (() => {
     avgDef('mol', 'Margin of loss', 'Average margin in losses (smallest is best)', r => (r.losses ? r.ml / r.losses : null), true),
     cntDef('b90', BIG_GAME + '+ games', 'Games scoring ' + BIG_GAME + ' or more'),
     cntDef('b100', HUGE_GAME + '+ games', 'Games scoring ' + HUGE_GAME + ' or more'),
-    cntDef('bo', 'Blowouts', 'Wins by ' + BLOWOUT + ' or more')
+    cntDef('bo', 'Blowouts', 'Wins by ' + BLOWOUT + ' or more'),
+    leadDef('tld', LEAD_W + ' leading / game', (LEAD_W === 'Minutes' ? 'Game-clock time' : 'Possessions') + ' spent ahead, per game', r => perGame(r, r.tl)),
+    leadDef('ttr', LEAD_W + ' trailing / game', (LEAD_W === 'Minutes' ? 'Game-clock time' : 'Possessions') + ' spent behind, per game (least is best)', r => perGame(r, r.tt), true)
   ];
   const STAT_Q = [
     quarterDef('qb', 'Best quarter', 'Most points scored in one quarter', r => r.qbest),
@@ -4530,7 +4602,7 @@ const E = (() => {
       Promise.all(need.map(loadPast)).then(() => { if (S.view === 'stats') render(); });
       return out + '<div class="loading">Loading past seasons…</div>';
     }
-    if (data.length === 1 && S.statsScope !== 'night' && ph === 'reg') out += awardsPanel(data[0]);
+    if (data.length === 1 && S.statsScope !== 'night' && ph === 'reg') out += awardsPanel(data[0]) + (data[0] === HOME_D ? oddsPanel() : '');
     let games = [];
     data.forEach(d => { d.games.forEach(g => { if (g.st.final && (S.statsScope === 'night' || ph === 'all' || (ph === 'post' ? g.type !== 'reg' : g.type === ph))) games.push({ g, n: d.season.n, d }); }); });
     if (S.statsScope === 'night') {
@@ -4544,31 +4616,32 @@ const E = (() => {
     }
     // player table (regular season + postseason combined in scope), by profile; only players in this scope
     const night = S.statsScope === 'night';
-    const allGames = S.cfg.players.map((_, p) => ({ p, gp: 0, w: 0, l: 0, pf: 0, pa: 0, lc: 0, hi: 0 }));
+    const allGames = S.cfg.players.map((_, p) => ({ p, gp: 0, w: 0, l: 0, pf: 0, pa: 0, lc: 0, hi: 0, tl: 0, tt: 0 }));
     games.forEach(({ g }) => {
       const aw = g.st.a > g.st.h;
       [[g.pa, g.st.a, g.st.h, aw], [g.ph, g.st.h, g.st.a, !aw]].forEach(([p, f, a, w]) => {
-        const r = allGames[p]; r.gp++; r.pf += f; r.pa += a; r.lc += g.st.lc; if (w) r.w++; else r.l++; if (f > r.hi) r.hi = f;
+        const r = allGames[p]; r.gp++; r.pf += f; r.pa += a; r.lc += g.st.lc; r.tl += (p === g.pa ? g.st.leadA : g.st.leadH) || 0; r.tt += (p === g.pa ? g.st.leadH : g.st.leadA) || 0; if (w) r.w++; else r.l++; if (f > r.hi) r.hi = f;
       });
     });
-    allGames.forEach(r => { const gp = r.gp || 1; r.pct = r.gp ? r.w / r.gp : 0; r.ppg = r.gp ? r.pf / gp : 0; r.oppg = r.gp ? r.pa / gp : 0; r.diff = r.ppg - r.oppg; });
+    allGames.forEach(r => { const gp = r.gp || 1; r.pct = r.gp ? r.w / r.gp : 0; r.ppg = r.gp ? r.pf / gp : 0; r.oppg = r.gp ? r.pa / gp : 0; r.diff = r.ppg - r.oppg; r.tlg = r.gp ? r.tl / gp : 0; r.ttg = r.gp ? r.tt / gp : 0; });
     const agg = allGames.filter(r => (night ? r.gp > 0 : r.gp > 0 || data.some(d => seatIn(d, r.p) >= 0)));
     // tapping a player from Stats keeps the season or career being looked at
     const attr = S.statsScope === 'all' ? ' data-career="1"' : /^s\d+$/.test(S.statsScope) ? ' data-n="' + S.statsScope.slice(1) + '"' : '';
-    const colsDef = [['pct', 'PCT'], ['gp', 'GP'], ['w', 'W'], ['l', 'L'], ['ppg', 'PPG'], ['oppg', 'OPP'], ['diff', 'DIFF'], ['hi', 'High']];
+    const colsDef = [['pct', 'PCT'], ['gp', 'GP'], ['w', 'W'], ['l', 'L'], ['ppg', 'PPG'], ['oppg', 'OPP'], ['diff', 'DIFF'], ['hi', 'High'], ['tlg', 'LEAD'], ['ttg', 'TRAIL']];
     const k = S.statsSort, dir = S.statsDir;
     agg.sort((x, y) => (y[k] - x[k]) * dir * -1 || y.w - x.w);
-    const cell = (r, key) => key === 'pct' ? fmtPct(r.pct) : key === 'ppg' || key === 'oppg' ? r[key].toFixed(1) : key === 'diff' ? '<span class="' + (r.diff > 0 ? 'pos' : r.diff < 0 ? 'neg' : '') + '">' + (r.diff > 0 ? '+' : '') + r.diff.toFixed(1) + '</span>' : r[key];
+    const cell = (r, key) => key === 'tlg' || key === 'ttg' ? fmtLead(r[key]) : key === 'pct' ? fmtPct(r.pct) : key === 'ppg' || key === 'oppg' ? r[key].toFixed(1) : key === 'diff' ? '<span class="' + (r.diff > 0 ? 'pos' : r.diff < 0 ? 'neg' : '') + '">' + (r.diff > 0 ? '+' : '') + r.diff.toFixed(1) + '</span>' : r[key];
     // situational records and player stats: one box per stat, each ranked on its own
     const sit = sitRecords(games.map(x => ({ g: x.g, d: x.d, n: x.n })));
     S.gl = sit; S.statW = {};
     const items = agg.map(r => ({ id: r.p, r: sit[r.p] }));
     if (stab === 'adv') return '<div class="stack" style="gap:16px">' + out + tip('<div class="note">Tap a box to see everyone ranked by that stat.</div>') + advancedStats(items, night, attr, S.cfg.players.map((_, id) => id)) + '</div>';
     out += '<div class="panel"><div class="shead" style="margin-bottom:8px"><h3 class="h3">Player leaderboard</h3><span class="muted" style="font-size:13px">' + tip('Tap a column to sort') + '</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Player</th>' +
-      colsDef.map(([key, l]) => '<th class="sort' + (k === key ? ' on' : '') + '" data-act="sort" data-v="' + key + '">' + l + (k === key ? (dir < 0 ? ' ▾' : ' ▴') : '') + '</th>').join('') + '</tr>' +
+      colsDef.map(([key, l]) => '<th class="sort' + (k === key ? ' on' : '') + '" data-act="sort" data-v="' + key + '"' + (key === 'tlg' ? ' title="' + LEAD_W + ' leading per game"' : key === 'ttg' ? ' title="' + LEAD_W + ' trailing per game"' : '') + '>' + l + (k === key ? (dir < 0 ? ' ▾' : ' ▴') : '') + '</th>').join('') + '</tr>' +
       agg.map((r, i) => '<tr><td class="l"><span class="seed">' + (i + 1) + '</span></td><td class="l"><span class="pname" data-act="team" data-p="' + r.p + '"' + attr + '>' + esc(nm(r.p)) + '</span></td>' + colsDef.map(([key]) => '<td>' + cell(r, key) + '</td>').join('') + '</tr>').join('') +
       '</table></div></div>';
-    out += tip('<div class="note">Tap a box to see everyone ranked by that stat.</div>') + statSection('Situational records', STAT_SIT, items, attr) + statSection('Player stats', STAT_PLAYER, items, attr);
+    // the postseason skips the situational records and player stats
+    if (!postish) out += tip('<div class="note">Tap a box to see everyone ranked by that stat.</div>') + statSection('Situational records', STAT_SIT, items, attr) + statSection('Player stats', STAT_PLAYER, items, attr);
     out += '<h3 class="h3 pmuted" style="color:var(--page-ink)">League leaders</h3>';
         // single-game highs and lows: top 5 here, tap the title for the top 10
     const multi = data.length > 1;
