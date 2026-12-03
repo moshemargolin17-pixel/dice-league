@@ -2354,6 +2354,7 @@ const E = (() => {
   let ODDS = null;
   function seasonOdds() {
     const s = D.season, ln = L.lines();
+    if (D.cur && ln && (s.phase === 'playin' || s.phase === 'playoffs')) return postOdds();
     if (!D.cur || s.phase !== 'reg') return null;
     const fin = D.reg.filter(g => g.st.final), left = D.reg.filter(g => !g.st.final);
     if (!fin.length) return null;
@@ -2396,7 +2397,48 @@ const E = (() => {
     ODDS = { key, res: { title: ln ? top(title) : null, awards: Object.fromEntries(AWARDS.map(a => [a, top(aw[a])])) } };
     return ODDS.res;
   }
-  // The odds on the Stats page: top 5 to win the title and each award
+  // In the play-in and the playoffs: the rest of the postseason played out 500 times from where every series stands.
+  // Counts who wins each conference and the title.
+  function postOdds() {
+    const s = D.season, ln = L.lines(), two = L.confCount() > 1;
+    const key = 'p' + s.n + ':' + D.games.reduce((t, g) => t + (g.st.final ? g.st.a * 3 + g.st.h + 1 : 0), 0) + ':' + s.post.series.length;
+    if (ODDS && ODDS.key === key) return ODDS.res;
+    const fin = D.reg.filter(g => g.st.final), avg = fin.length ? fin.reduce((t, g) => t + g.st.a + g.st.h, 0) / fin.length / 2 : 20, sd = CLOSE * 2;
+    const ppg = D.rows.map(r => (r.pf + avg * 5) / (r.gp + 5)), opp = D.rows.map(r => (r.pa + avg * 5) / (r.gp + 5));
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    const score = (sc, op, home) => (ppg[sc] + opp[op]) / 2 + (home ? CLOSE / 6 : -CLOSE / 6) + gauss() * sd;
+    const homeWins = (a, h) => score(h, a, true) >= score(a, h, false);
+    // a series by id: carry on from where it stands, or play it from the start (hi has home court)
+    const play = (id, hi, lo, bo) => {
+      const x = findSeries(id);
+      let a = 0, b = 0, k = 0;
+      if (x) { const inf = seriesInfo(D, x); if (inf.done) return inf.winner; hi = x.hi; lo = x.lo; bo = x.bo; a = inf.wh; b = inf.wl; k = a + b; }
+      if (hi == null || lo == null) return hi == null ? lo : hi;
+      const need = Math.ceil(bo / 2);
+      for (; a < need && b < need; k++) { const home = bo === 1 || L.homeFor({ hi: 'H', lo: 'L', bo }, k + 1) === 'H' ? hi : lo, away = home === hi ? lo : hi; if ((homeWins(away, home) ? home : away) === hi) a++; else b++; }
+      return a >= need ? hi : lo;
+    };
+    const conf = D.rows.map(() => 0), title = D.rows.map(() => 0), RUNS = 500, cs = confList();
+    for (let r = 0; r < RUNS; r++) {
+      const champs = cs.map(c => {
+        let f = s.post.po8 && s.post.po8[c] ? s.post.po8[c] : null;
+        if (!f) { const sd = s.post.seeds[c];
+          if (ln.playIn) { const w78 = play('pi78-' + c, sd[6], sd[7], 1), l78 = w78 === sd[6] ? sd[7] : sd[6]; f = sd.slice(0, 6).concat([w78, play('pi8-' + c, l78, play('pi910-' + c, sd[8], sd[9], 1), 1)]); }
+          else f = sd.slice(0, ln.spots); }
+        const id = (rd, k) => 'r' + rd + '-' + c + '-' + k;
+        let w;
+        if (ln.spots === 8) { const r1 = L.R1_PAIRS.map(([x, y], k) => play(id(1, k), f[x - 1], f[y - 1], L.seriesBo(1))); w = play(id(3, 0), play(id(2, 0), r1[0], r1[1], L.seriesBo(2)), play(id(2, 1), r1[2], r1[3], L.seriesBo(2)), L.seriesBo(3)); }
+        else if (ln.spots === 6) w = play(id(3, 0), play(id(2, 0), f[0], play(id(1, 0), f[3], f[4], L.seriesBo(1)), L.seriesBo(2)), play(id(2, 1), f[1], play(id(1, 1), f[2], f[5], L.seriesBo(1)), L.seriesBo(2)), L.seriesBo(3));
+        else w = play(id(3, 0), play(id(2, 0), f[0], f[3], L.seriesBo(2)), play(id(2, 1), f[1], f[2], L.seriesBo(2)), L.seriesBo(3));
+        conf[w]++; return w;
+      });
+      title[two ? play('f', D.rows[champs[0]].pct >= D.rows[champs[1]].pct ? champs[0] : champs[1], D.rows[champs[0]].pct >= D.rows[champs[1]].pct ? champs[1] : champs[0], L.seriesBo(4)) : champs[0]]++;
+    }
+    const top = (arr, ids) => arr.map((c, p) => ({ p, v: c / RUNS })).filter(x => x.v > 0 && (!ids || ids.includes(x.p))).sort((x, y) => y.v - x.v).slice(0, 5);
+    ODDS = { key, res: { post: true, title: top(title), confs: two ? cs.map(c => ({ c, list: top(conf, L.confIds(c)) })) : [] } };
+    return ODDS.res;
+  }
+  // The odds on the Stats page: top 5 to win the title and each award (in the postseason: each conference and the title)
   function oddsPanel() {
     let o = null;
     try { o = seasonOdds(); } catch (e) { console.error(e); }
@@ -2404,6 +2446,8 @@ const E = (() => {
     const link = p => '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
     const card = (ic, lab, list, cls) => '<div class="aw odds-card' + (cls ? ' ' + cls : '') + '"><small><span aria-hidden="true">' + ic + '</span> ' + lab + '</small>' +
       (list.length ? '<ol class="odds-list">' + list.map(x => '<li>' + link(x.p) + '<b>' + fmtOdds(x.v) + '</b></li>').join('') + '</ol>' : '<span class="aw-v">No one yet</span>') + '</div>';
+    if (o.post) return '<section class="panel odds"><h3 class="h3" style="margin-bottom:4px">Odds <small class="muted">top 5</small></h3><p class="pmuted" style="margin:0 0 10px;font-size:13px">From playing out the rest of the postseason 500 times, from where every series stands. Updates after every game.</p><div class="awgrid">' +
+      card('🏆', 'Champion', o.title, 'aw-mvp') + o.confs.map(x => card('🥇', confName(x.c) + ' champion', x.list)).join('') + '</div></section>';
     return '<section class="panel odds"><h3 class="h3" style="margin-bottom:4px">Odds <small class="muted">top 5</small></h3><p class="pmuted" style="margin:0 0 10px;font-size:13px">From playing out the rest of the season 500 times. Updates after every game.</p><div class="awgrid">' +
       (o.title ? card('🏆', 'Title', o.title, 'aw-mvp') : '') + AWARDS.map(k => card(ACH[k].ic, ACH[k].short || ACH[k].name, o.awards[k])).join('') + '</div></section>';
   }
@@ -3137,7 +3181,7 @@ const E = (() => {
   function gameNotes(g, gotn) {
     const out = [], fin = g.st.final;
     if (gotn) out.push({ cls: 'gotn', short: '★ ' + (gotn === true ? 'Game of the Night' : gotn), full: '' });
-    recordsOf(g).forEach(r => out.push({ cls: 'rec', short: '🏅 League record', full: 'New league record: ' + r.l.toLowerCase() + ' (' + r.v + '; old record ' + r.old + ')' }));
+    recordsOf(g).forEach(r => out.push({ cls: 'rec', short: r.lg ? '🏅 League record' : '🏅 Season record', full: r.l }));
     if (isUpset(g)) out.push({ cls: 'upset', short: 'Upset', full: 'Upset' });
     if (fin && (g.st.comeback || 0) >= SIT_PTS) out.push({ cls: 'comeback', short: 'Comeback', full: 'Comeback from ' + g.st.comeback + ' down' });
     if (fin && g.st.lc >= 5) out.push({ cls: 'lchg', short: g.st.lc + ' lead changes', full: g.st.lc + ' lead changes' });
@@ -3147,23 +3191,12 @@ const E = (() => {
   }
   const gameBadge = (g, o) => { const n = gameNotes(g, o && o.gotn ? o.label || true : false)[0];
     return n ? '<span class="gbadge gtag ' + n.cls + '"' + (n.full ? ' title="' + n.full.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;') + '"' : '') + '>' + n.short + '</span>' : ''; };
-  // why a game was the Game of the Night: what added the most to its excitement, the biggest one in bold
-  function gotnWhy(g) {
-    const st = g.st, m = Math.abs(st.a - st.h), r = [];
-    // only what matters: a close finish, a real comeback (SIT_PTS+), 5+ lead changes, an upset (overtime already shows on the scoreboard)
-    if (m <= CLOSE) r.push([10 - 4 * m / CLOSE, 'Decided by ' + m]);
-    if ((st.comeback || 0) >= SIT_PTS) r.push([3 * st.comeback / CLOSE, 'Came back from ' + st.comeback + ' down']);
-    if (st.lc >= 5) r.push([0.6 * st.lc, st.lc + ' lead changes']);
-    if (isUpset(g)) r.push([2, 'Upset']);
-    if (!r.length) r.push([0, 'Decided by ' + m]);
-    return r.sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, t], i) => (i ? esc(t) : '<b>' + esc(t) + '</b>')).join(' · ');
-  }
   // the notes at the top of a game page
   function gameNotePanel(g) {
     const gn = g.st.final ? gameOfNight(dayGames(D, g.day)) : null, isG = !!(gn && gn.id === g.id);
     const list = gameNotes(g, isG);
     if (!list.length) return '';
-    return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span><span>' + (n.cls === 'gotn' ? 'The most exciting game of Day ' + g.day + ': ' + gotnWhy(g) : n.cls === 'upset' ? 'The winner came in with the worse record' : n.full) + '</span></div>').join('') + '</div>';
+    return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span>' + (n.cls === 'gotn' ? '' : '<span>' + (n.cls === 'upset' ? 'The winner came in with the worse record' : n.full) + '</span>') + '</div>').join('') + '</div>';
   }
   function gameCard(g, o) {
     const st = g.st, live = st.live, fin = st.final;
@@ -3406,14 +3439,13 @@ const E = (() => {
     out += awardsPanel(D);
     const fin = D.games.filter(g => g.st.final);
     if (fin.length) {
-      const gos = fin.reduce((b, g) => (excitement(g) > excitement(b) ? g : b));
       const hiLo = g => (g.st.a > g.st.h ? [g.st.a, g.st.h] : [g.st.h, g.st.a]);
       const W = g => (g.st.a > g.st.h ? g.a : g.h), Lo = g => (g.st.a > g.st.h ? g.h : g.a);
       const best = (fn) => fin.reduce((b, g) => (fn(g) > fn(b) ? g : b));
       const hs = best(g => hiLo(g)[0]), bw = best(g => hiLo(g)[0] - hiLo(g)[1]), cb = best(g => g.st.comeback || 0);
       const top = L.rankGroup(D.rows, L.allIds())[0];
       const tile = (lab, v, who, g) => '<div class="aw"' + (g ? ' data-act="game" data-n="' + s.n + '" data-id="' + g.id + '" role="button" tabindex="0" style="cursor:pointer"' : '') + '><small>' + lab + '</small><b class="num">' + v + '</b><span class="aw-v">' + who + '</span></div>';
-      out += '<section class="cols wrap-cols"><div class="panel"><h3 class="h3" style="margin-bottom:8px">Game of the Season <small class="muted">Day ' + gos.day + '</small></h3><div class="ggrid one">' + gameCard(gos, { gotn: true, label: 'Game of the Season' }) + '</div></div>' +
+      out += '<section class="wrap-cols">' +
         '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Season highs</h3><div class="awgrid">' +
         tile('Best record', top.w + '–' + top.l, esc(pname(top.p))) +
         tile('Highest score', hiLo(hs)[0], esc(pname(W(hs))) + ' vs ' + esc(pname(Lo(hs))) + ' · Day ' + hs.day, hs) +
@@ -4026,7 +4058,7 @@ const E = (() => {
     ['hs', 'Most points in a game', 1, g => Math.max(g.st.a, g.st.h)],
     ['ls', 'Fewest points in a game', -1, g => Math.min(g.st.a, g.st.h)],
     ['bw', 'Biggest win', 1, g => Math.abs(g.st.a - g.st.h)],
-    ['cb', 'Biggest comeback', 1, g => g.st.comeback || 0],
+    ['cb', 'Largest comeback', 1, g => g.st.comeback || 0],
     ['hc', 'Most combined points', 1, g => g.st.a + g.st.h],
     ['lc', 'Fewest combined points', -1, g => g.st.a + g.st.h],
     ['lch', 'Most lead changes', 1, g => g.st.lc || 0]
@@ -4040,19 +4072,25 @@ const E = (() => {
     if (HIST && HIST.key === key) return HIST;
     const pairs = {}, recs = {}, best = {};
     let count = 0;
+    const bestS = {}, countS = {};   // the same, per season
     ds.forEach(d => d.games.filter(g => g.st.final && g.pa != null).sort((u, v) => u.day - v.day || String(u.id).localeCompare(String(v.id))).forEach(g => {
       const x = Math.min(g.pa, g.ph), y = Math.max(g.pa, g.ph);
       (pairs[x + '-' + y] = pairs[x + '-' + y] || []).push({ n: d.season.n, id: g.id, w: g.st.a > g.st.h ? g.pa : g.ph });
+      const n = d.season.n, bs = bestS[n] = bestS[n] || {}, gk = n + ':' + g.id;
       RECORDS.forEach(([k, l, dir, fn]) => { const v = fn(g);
         if (k === 'cb' && !v) return;
-        if (best[k] == null || (v - best[k]) * dir > 0) { if (count >= 20 && best[k] != null) (recs[d.season.n + ':' + g.id] = recs[d.season.n + ':' + g.id] || []).push({ k, l, v, old: best[k] }); best[k] = v; } });
-      count++;
+        const lg = best[k] == null || (v - best[k]) * dir > 0, se = bs[k] == null || (v - bs[k]) * dir > 0;
+        if (lg && count >= 20 && best[k] != null) (recs[gk] = recs[gk] || []).push({ k, l: l + ' in league history', lg: true });
+        else if (se && (countS[n] || 0) >= 20 && bs[k] != null) (recs[gk] = recs[gk] || []).push({ k, l: l + ' of the season', lg: false });
+        if (lg) best[k] = v;
+        if (se) bs[k] = v; });
+      count++; countS[n] = (countS[n] || 0) + 1;
     }));
     HIST = { key, pairs, recs };
     return HIST;
   }
-  // league records a final game set: [{ l, v, old }]
-  const recordsOf = g => (HOME_D && g.st.final ? leagueHistory().recs[D.season.n + ':' + g.id] || [] : []);
+  // records a final game set, league history first: [{ k, l, lg }]
+  const recordsOf = g => (HOME_D && g.st.final ? (leagueHistory().recs[D.season.n + ':' + g.id] || []).slice().sort((a, b) => b.lg - a.lg) : []);
   // the head-to-head story of a game: a first-ever win, a snapped streak, a winning streak (4+), or for a game not played yet the streak going in
   function h2hNote(g) {
     if (g.pa == null || !HOME_D) return '';
@@ -4077,7 +4115,7 @@ const E = (() => {
     return pn >= 4 ? short(pw) + ' has won ' + pn + ' straight in this matchup' : '';
   }
   // the end-of-game note: the score and any league record
-  const finalMsg = g => 'Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h + recordsOf(g).map(r => ' · New league record: ' + r.l.toLowerCase() + ' (' + r.v + ')').join('');
+  const finalMsg = g => 'Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h + recordsOf(g).map(r => ' · ' + r.l).join('');
 
   /* ---------- career rankings (all seasons): regular season and playoffs, each on its own ---------- */
   // where a player ranks among everyone who has played: rank by fn over the players in tot (ok: who qualifies); ties share a rank.
@@ -4198,7 +4236,6 @@ const E = (() => {
   const STAT_PLAYER = [
     avgDef('mg', 'Average margin', 'Average points ahead or behind at the end of a game', r => perGame(r, r.mg), false, true),
     avgDef('mov', 'Margin of victory', 'Average margin in wins', r => (r.wins ? r.mw / r.wins : null)),
-    avgDef('mol', 'Margin of loss', 'Average margin in losses (smallest is best)', r => (r.losses ? r.ml / r.losses : null), true),
     cntDef('b90', BIG_GAME + '+ games', 'Games scoring ' + BIG_GAME + ' or more'),
     cntDef('b100', HUGE_GAME + '+ games', 'Games scoring ' + HUGE_GAME + ' or more'),
     cntDef('bo', 'Blowouts', 'Wins by ' + BLOWOUT + ' or more'),
@@ -4633,7 +4670,8 @@ const E = (() => {
       Promise.all(need.map(loadPast)).then(() => { if (S.view === 'stats') render(); });
       return out + '<div class="loading">Loading past seasons…</div>';
     }
-    if (data.length === 1 && S.statsScope !== 'night' && ph === 'reg') out += awardsPanel(data[0]) + (data[0] === HOME_D ? oddsPanel() : '');
+    if (data.length === 1 && S.statsScope !== 'night' && ph === 'reg') out += awardsPanel(data[0]) + (data[0] === HOME_D && s.phase === 'reg' ? oddsPanel() : '');
+    if (data.length === 1 && data[0] === HOME_D && S.statsScope !== 'night' && (s.phase === 'playin' || s.phase === 'playoffs')) out += oddsPanel();
     let games = [];
     data.forEach(d => { d.games.forEach(g => { if (g.st.final && (S.statsScope === 'night' || ph === 'all' || (ph === 'post' ? g.type !== 'reg' : g.type === ph))) games.push({ g, n: d.season.n, d }); }); });
     if (S.statsScope === 'night') {
