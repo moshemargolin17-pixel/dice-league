@@ -788,6 +788,7 @@ html[data-design="chalk"] .board .big{font-weight:400}
 .backrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .btn.sm{min-height:34px;padding:6px 12px;font-size:13px}
 .seg.sm button{min-height:32px;padding:5px 10px;font-size:13px}
+.dchamp{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.5;vertical-align:2px;background:var(--accent);color:var(--accent-ink);white-space:nowrap;letter-spacing:0;text-transform:none}
 .cl{display:inline-block;margin-left:6px;padding:1px 5px;border-radius:4px;font-size:11px;font-weight:800;line-height:1.4;letter-spacing:.02em;vertical-align:1px;background:var(--panel-2);color:var(--ink);border:1px solid var(--border)}
 .cl-z,.cl-X{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .cl-y{background:var(--good);color:#fff;border-color:transparent}
@@ -2940,7 +2941,7 @@ const E = (() => {
     renderSheet();
     render();
     if (ng.st.final) { toast(finalMsg(ng)); milestoneCheck(ng); }
-    else { if (ng.st.n === 24) toast('Tied after regulation. Overtime!'); liveCheck(ng); }
+    else if (ng.st.n === 24) toast('Tied after regulation. Overtime!');
     const na = document.getElementById('rollA'); if (na) na.focus();
   }
   function undoRoll() {
@@ -3164,9 +3165,17 @@ const E = (() => {
   const divName = d => esc(S.cfg.divNames[d] || 'Division ' + (d + 1));
   // a seed, as a small colored chip in front of a name (playoff games, series, bracket)
   const seedChip = n => '<span class="name-ser" title="Seed">' + n + '</span>';
+  // last season's champion (profile id), tagged all through the next season
+  function defChampId() {
+    const h = S.cfg.history || {}, n = Object.keys(h).map(Number).filter(x => x < S.season.n).sort((a, b) => b - a)[0];
+    if (n == null) return null;
+    const r = (h[n].rows || []).find(q => q.result === 'Champion');
+    return r && r.id != null ? r.id : null;
+  }
+  const champTag = id => (id != null && id === defChampId() ? ' <span class="dchamp" title="Won the title last season">🏆 Defending champion</span>' : '');
   function teamLabel(p, g) {
     const sd = g && g.type !== 'reg' ? (g.type === 'playin' ? origSeed(p) : seedOf(p)) : null;
-    return (sd ? seedChip(sd) : '') + esc(pname(p));
+    return (sd ? seedChip(sd) : '') + esc(pname(p)) + champTag(pid(p));
   }
   const teamLink = (p, g) => '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + teamLabel(p, g) + '</button>';
   // what kind of game: Division, Conference or Interconference (in the playoffs, the conference)
@@ -3206,7 +3215,7 @@ const E = (() => {
     if (fin && g.st.lc >= 5) out.push({ cls: 'lchg', short: g.st.lc + ' lead changes', full: g.st.lc + ' lead changes' });
     recs.filter(r => r.p > 1).forEach(r => out.push({ cls: 'rec', short: '🏅 Record', full: r.l }));
     const hn = h2hNote(g);
-    if (hn) { const m = hn.match(/(\d+) straight/); out.push({ cls: 'h2h', page: true, short: /first win ever/.test(hn) ? 'First win ever' : /snapped/.test(hn) ? 'Streak snapped' : /undefeated/.test(hn) ? 'Undefeated' : m ? m[1] + ' straight' : 'Streak', full: hn }); }
+    if (hn) { const m = hn.match(/(\d+) straight/); out.push({ cls: 'h2h', page: true, short: /first career win/.test(hn) ? 'First career win' : /snapped/.test(hn) ? 'Streak snapped' : /undefeated/.test(hn) ? 'Undefeated' : m ? m[1] + ' straight' : 'Streak', full: hn }); }
     return out;
   }
   const gameBadge = (g, o) => { const n = gameNotes(g, o && o.gotn ? o.label || true : false).find(x => !x.page);
@@ -3386,7 +3395,7 @@ const E = (() => {
       const gp = r.gp || 1;
       const marks = opts.marks && ln;
       const cut = marks ? (i === ln.direct - 1 ? ' class="cut"' : ln.playIn && i === ln.post - 1 ? ' class="cut2"' : '') : '';
-      return '<tr' + cut + '><td class="l">' + (marks && seedNow(r.p, i + 1) ? seedChip(seedNow(r.p, i + 1)) : '<span class="seed">' + (i + 1) + '</span>') + '</td><td class="l">' + (opts.seeds && ln && seedNow(r.p, confPlace[r.p]) ? seedChip(seedNow(r.p, confPlace[r.p])) : '') + '<span class="pname" data-act="team" data-p="' + pid(r.p) + '">' + esc(pname(r.p)) + '</span>' + (past == null ? markChips(r.p) : '') + '</td>' +
+      return '<tr' + cut + '><td class="l">' + (marks && seedNow(r.p, i + 1) ? seedChip(seedNow(r.p, i + 1)) : '<span class="seed">' + (i + 1) + '</span>') + '</td><td class="l">' + (opts.seeds && ln && seedNow(r.p, confPlace[r.p]) ? seedChip(seedNow(r.p, confPlace[r.p])) : '') + '<span class="pname" data-act="team" data-p="' + pid(r.p) + '">' + esc(pname(r.p)) + '</span>' + (past == null ? markChips(r.p) + champTag(pid(r.p)) : '') + '</td>' +
         '<td>' + r.w + '</td><td>' + r.l + '</td><td>' + fmtPct(r.pct) + '</td><td>' + (r.gb === 0 ? '—' : r.gb.toFixed(1)) + '</td>' +
         '<td>' + r.hw + '–' + r.hl + '</td><td>' + r.aw + '–' + r.al + '</td>' + (divs ? '<td>' + r.dw + '–' + r.dl + '</td>' : '') + (two ? '<td>' + r.cw + '–' + r.cl + '</td><td>' + r.iw + '–' + r.il + '</td>' : '') +
         '<td>' + (r.gp ? (r.pf / gp).toFixed(1) : '—') + '</td><td>' + (r.gp ? (r.pa / gp).toFixed(1) : '—') + '</td><td class="' + (r.diff > 0 ? 'pos' : r.diff < 0 ? 'neg' : '') + '">' + (r.gp ? (r.diff > 0 ? '+' : '') + (r.diff / gp).toFixed(1) : '—') + '</td>' +
@@ -3851,7 +3860,7 @@ const E = (() => {
     const pl = S.cfg.players[id], s = D.season, p = seatOf(id), car = careerOf(id), multi = car.rows.length > 1;
     const career = (S.pScope === 'career' && multi) || (p < 0 && car.rows.length > 0);
     const head = '<div class="backrow"><button type="button" class="btn" data-act="teamback">← All players</button><div class="hrow" style="width:auto">' + (multi ? '<div class="seg sm">' + [['season', 'Season'], ['career', 'Career']].map(([k, l]) => '<button type="button" class="' + ((k === 'career') === career ? 'on' : '') + '" data-act="pscope" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + (career && p >= 0 ? '' : seasonPicker()) + '</div></div>';
-    if (p < 0 && !car.rows.length) return '<div class="stack" style="gap:16px">' + head + '<div class="shead"><h2 class="h2">' + esc(pl.name) + '</h2></div><div class="banner">' + esc(pl.name) + ' hasn’t played yet. Pick them when you start the next season.</div></div>';
+    if (p < 0 && !car.rows.length) return '<div class="stack" style="gap:16px">' + head + '<div class="shead"><h2 class="h2">' + esc(pl.name) + champTag(id) + '</h2></div><div class="banner">' + esc(pl.name) + ' hasn’t played yet. Pick them when you start the next season.</div></div>';
     const datas = career ? allSeasonData() : [D];
     if (!datas) return '<div class="stack" style="gap:16px">' + head + '<div class="loading">Loading all seasons…</div></div>';
     const mineAll = [];
@@ -3873,12 +3882,12 @@ const E = (() => {
     let out = head;
     if (career) {
       const po = mineAll.filter(x => x.g.type !== 'reg'), pw = po.filter(x => winId(x.g) === id).length;
-      out += '<div class="shead"><h2 class="h2">' + esc(pl.name) + '</h2><div class="pmuted">Career · ' + car.t.seasons + (car.t.seasons === 1 ? ' season' : ' seasons') + (p < 0 ? ' · not playing this season' : '') + '</div></div>';
+      out += '<div class="shead"><h2 class="h2">' + esc(pl.name) + champTag(id) + '</h2><div class="pmuted">Career · ' + car.t.seasons + (car.t.seasons === 1 ? ' season' : ' seasons') + (p < 0 ? ' · not playing this season' : '') + '</div></div>';
       out += '<div class="panel"><div class="kv">' + kv('Record', w + '–' + l) + kv('Win %', gp ? fmtPct(w / gp) : '—') + kv('Postseason', pw + '–' + (po.length - pw)) + kv('Titles', car.t.titles) + kv('Points / game', avgTxt(pSit.pf, gp)) + kv('Allowed / game', avgTxt(pSit.pa, gp)) + kv('Average margin', signed(pSit.mg, gp)) + kv('Margin of victory', pSit.wins ? '+' + (pSit.mw / pSit.wins).toFixed(1) : '—') + kv(LEAD_W + ' ahead / game', pSit.gp ? fmtLead(pSit.tl / pSit.gp) : '—') + '</div></div>';
     } else {
       const r = D.rows[p], g1 = r.gp || 1;
       const rank = confRank(D.rows, L.confOf(p)).findIndex(x => x.p === p) + 1;
-      out += '<div class="shead"><h2 class="h2">' + esc(pl.name) + '</h2><div class="pmuted">' + (groupLabel(p) ? groupLabel(p) + ' · ' : '') + '#' + rank + (L.confCount() > 1 ? ' in conference' : ' in the league') + '</div></div>';
+      out += '<div class="shead"><h2 class="h2">' + esc(pl.name) + champTag(id) + '</h2><div class="pmuted">' + (groupLabel(p) ? groupLabel(p) + ' · ' : '') + '#' + rank + (L.confCount() > 1 ? ' in conference' : ' in the league') + '</div></div>';
       const played = D.rows.filter(x => x.gp > 0);
       const ppgRank = r.gp ? 1 + played.filter(x => x.pf / x.gp > r.pf / g1).length : 0, oppRank = r.gp ? 1 + played.filter(x => x.pa / x.gp < r.pa / g1).length : 0;
       out += '<div class="panel"><div class="kv">' + kv('Record', r.w + '–' + r.l) + kv('Win %', fmtPct(r.pct)) + kv('Streak', r.streak) + kvr('Points / game', r.gp ? (r.pf / g1).toFixed(1) : '—', ppgRank) + kvr('Allowed / game', r.gp ? (r.pa / g1).toFixed(1) : '—', oppRank) + kv('Average margin', signed(pSit.mg, gp)) + kv('Margin of victory', pSit.wins ? '+' + (pSit.mw / pSit.wins).toFixed(1) : '—') + kv(LEAD_W + ' ahead / game', pSit.gp ? fmtLead(pSit.tl / pSit.gp) : '—') + '</div></div>';
@@ -4128,7 +4137,7 @@ const E = (() => {
     const short = id => esc((S.cfg.players[id] && S.cfg.players[id].short) || nm(id));
     if (g.st.final) {
       const W = list[i].w, Lo = W === g.pa ? g.ph : g.pa;
-      if (before.length >= 3 && !before.some(q => q.w === W)) return short(W) + '’s first win ever over ' + short(Lo) + ' (was 0–' + before.length + ')';
+      if (before.length >= 3 && !before.some(q => q.w === W)) return short(W) + '’s first career win over ' + short(Lo) + ' (was 0–' + before.length + ')';
       const [pw, pn] = streak(before);
       if (pw === Lo && pn >= 4) return short(W) + ' snapped ' + short(Lo) + '’s ' + pn + '-game streak against them';
       if (i + 1 >= 3 && !before.some(q => q.w === Lo)) return short(W) + ' is undefeated against ' + short(Lo) + ' (' + (i + 1) + '–0)';
@@ -4270,9 +4279,9 @@ const E = (() => {
     if (g.type !== 'reg') hits.push(...seriesLines(g));
     if (g.type === 'po') {
       const all = allSeasonData(), m = all ? playoffTotals(all)[win] : null;
-      if (m && m.w === 1) hits.push('✅ <b>' + esc(nm(win)) + '</b> won a playoff game for the first time');
+      if (m && m.w === 1) hits.push('✅ First career playoff win for <b>' + esc(nm(win)) + '</b>');
       const x = g.sid ? findSeries(g.sid) : null, inf = x && x.round >= 1 ? seriesInfo(D, x) : null;
-      if (m && m.ser === 1 && inf && inf.done && pid(inf.winner) === win) hits.push('🤝 <b>' + esc(nm(win)) + '</b> won a playoff series for the first time');
+      if (m && m.ser === 1 && inf && inf.done && pid(inf.winner) === win) hits.push('🤝 First career playoff series win for <b>' + esc(nm(win)) + '</b>');
     }
     showPop(hits.slice(0, 6));
   }
@@ -4290,23 +4299,6 @@ const E = (() => {
       return Object.keys(by).map(k => (k === 'E' ? '❌ ' : '✔️ ') + andList(by[k]) + ' ' + (k === 'PI' && by[k].length > 1 ? 'are headed to the play-in' : CLINCH_TXT[k]));
     } catch (e) { console.error(e); return []; }
   }
-  // during a game: a big lead being cut down, then erased (once each per game and side)
-  function liveCheck(g) {
-    const st = g && g.st;
-    if (!st || st.final || !st.n) return;
-    S.livePop = S.livePop || {};
-    const lines = [];
-    [['a', st.bigH, st.h - st.a], ['h', st.bigA, st.a - st.h]].forEach(([side, big, gap]) => {
-      if (big < SIT_PTS || gap > CLOSE) return;
-      const stage = gap <= 0 ? 'erased' : 'cut', key = g.id + ':' + side + ':' + stage;
-      if (S.livePop[key]) return;
-      S.livePop[key] = 1;
-      if (stage === 'erased') S.livePop[g.id + ':' + side + ':cut'] = 1;
-      const who = '<b>' + esc(pname(side === 'a' ? g.a : g.h)) + '</b>';
-      lines.push(stage === 'erased' ? '😤 ' + who + ' has erased a ' + big + '-point lead' + (gap < 0 ? ' and leads' : '') : '😤 ' + who + ' has cut a ' + big + '-point lead to ' + gap);
-    });
-    showPop(lines);
-  }
   const andList = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
   // other moments in a finished game: a record (top 5 in league history or the season; the game page says which), a first-ever win or snapped head-to-head streak,
   // a win streak of 5 or more (every game it goes on), a long streak snapped, a career-high score
@@ -4314,14 +4306,14 @@ const E = (() => {
     const out = [], W = g.st.a > g.st.h ? g.pa : g.ph, Lo = W === g.pa ? g.ph : g.pa, b = id => '<b>' + esc(nm(id)) + '</b>';
     try {
       if (recordsOf(g).length) out.push('🏅 Record');
-      const hn = h2hNote(g); if (/first win ever|snapped/.test(hn)) out.push('🆚 ' + hn);
+      const hn = h2hNote(g); if (/first career win|snapped/.test(hn)) out.push('🆚 ' + hn);
       // streaks this season, in the order played
       const mine = id => D.games.filter(q => q.st.final && (q.pa === id || q.ph === id)).sort((u, v) => u.day - v.day || (u === g) - (v === g));
       const run = (list, id) => { let n = 0, won = null; for (let i = list.length - 1; i >= 0; i--) { const w = (list[i].st.a > list[i].st.h ? list[i].pa : list[i].ph) === id; if (won === null) won = w; if (w !== won) break; n++; } return { won, n }; };
       const wl = mine(W), ll = mine(Lo), wNow = run(wl, W), wBefore = run(wl.filter(q => q !== g), W), lBefore = run(ll.filter(q => q !== g), Lo);
       if (wNow.n >= 5) out.push('🔥 ' + b(W) + ' has won ' + wNow.n + ' straight');
       if (lBefore.won && lBefore.n >= 5) out.push('🧯 ' + b(W) + ' snapped ' + b(Lo) + '’s ' + lBefore.n + '-game win streak');
-      if (wBefore.won === false && wBefore.n >= 6) out.push('😮‍💨 ' + b(W) + ' ended a ' + wBefore.n + '-game losing streak');
+      if (wBefore.won === false && wBefore.n >= 5) out.push('😮‍💨 ' + b(W) + ' ended a ' + wBefore.n + '-game losing streak');
       // a career-high score (after 10 games)
       const all = allSeasonData();
       if (all) [[g.pa, g.st.a], [g.ph, g.st.h]].forEach(([id, f]) => {
@@ -4350,7 +4342,7 @@ const E = (() => {
     const x = g.sid ? findSeries(g.sid) : null;
     if (!x) return [];
     const inf = seriesInfo(D, x), need = L.winsNeeded(x.bo);
-    if (!inf.done) return x.bo >= 5 && inf.wh === need - 1 && inf.wl === need - 1 ? ['😬 <b>' + esc(pname(x.hi)) + '</b> and <b>' + esc(pname(x.lo)) + '</b> go to Game ' + x.bo] : [];
+    if (!inf.done) return [];
     if (inf.games.filter(q => q.st.final).sort((a, b) => b.day - a.day)[0] !== g) return [];
     // the biggest series deficit the winner came back from
     let a = 0, b = 0, down = 0;
@@ -4368,7 +4360,7 @@ const E = (() => {
       if (all) for (const d of all.filter(d => d.season.n < D.season.n).sort((u, v) => v.season.n - u.season.n)) { const c = d.season.champion, ro = d.season.roster; if (c != null && (ro ? ro[c] : c) === me) run++; else break; }
       return ['🏆 ' + W + ' won the championship' + how].concat(run > 1 ? ['👑 ' + (run === 2 ? 'Back-to-back titles' : run + ' titles in a row') + ' for ' + W] : []);
     }
-    return ['✔️ ' + W + ' won the series' + how, '❌ ' + Lo + ' was eliminated'];
+    return [];
   }
   // who's #1 in each conference (or the league)
   const leaders = rows => { const o = {}; if (L.confCount() > 1) confList().forEach(c => { o[c] = L.rankGroup(rows, L.confIds(c))[0].p; }); else o.all = L.rankGroup(rows, L.allIds())[0].p; return o; };
@@ -4379,7 +4371,7 @@ const E = (() => {
     if (!all) return [];
     const before = new Set(all.filter(d => d.season.n !== D.season.n).flatMap(d => d.games.filter(g => g.type === 'po').flatMap(g => [g.pa, g.ph])));
     const ids = seats.map(pid).filter(id => !before.has(id));
-    return ids.length ? ['🎟️ ' + (ids.length > 5 ? '<b>' + ids.length + ' players</b>' : andList(ids.map(id => '<b>' + esc(nm(id)) + '</b>'))) + ' made the playoffs for the first time'] : [];
+    return ids.length ? ['🎟️ First career playoff appearance for ' + (ids.length > 5 ? '<b>' + ids.length + ' players</b>' : andList(ids.map(id => '<b>' + esc(nm(id)) + '</b>')))] : [];
   }
   function showPop(hits, label, ic) {
     if (!hits.length) return;
@@ -5561,7 +5553,7 @@ const E = (() => {
     const g = simRoll(g0);
     renderSheet(); render();
     if (g.st.final) { toast(finalMsg(g)); milestoneCheck(g); }
-    else { if (g.st.n === 24) toast('Tied after regulation. Overtime!'); liveCheck(g); }
+    else if (g.st.n === 24) toast('Tied after regulation. Overtime!');
   }
   // the 7 key is Auto roll (1-6 are the dice), when Auto roll is on in Settings
   document.addEventListener('keydown', e => {
