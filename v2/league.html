@@ -3389,16 +3389,16 @@ const E = (() => {
     const out = [], fin = g.st.final;
     if (gotn) out.push({ cls: 'gotn', short: '★ ' + (gotn === true ? 'Game of the Night' : gotn), full: '' });
     const recs = recordsOf(g);
-    recs.filter(r => r.p === 1).forEach(r => out.push({ cls: 'rec', short: r.lg ? '🏅 League record' : '🏅 Season record', full: r.l }));
+    recs.filter(r => r.p === 1).forEach(r => out.push({ cls: 'rec', short: '🏅 Record', full: r.l }));
     if (isUpset(g)) out.push({ cls: 'upset', short: 'Upset', full: 'Upset' });
     if (fin && (g.st.comeback || 0) >= SIT_PTS) out.push({ cls: 'comeback', short: 'Comeback', full: 'Comeback from ' + g.st.comeback + ' down' });
     if (fin && g.st.lc >= 5) out.push({ cls: 'lchg', short: g.st.lc + ' lead changes', full: g.st.lc + ' lead changes' });
-    recs.filter(r => r.p > 1).forEach(r => out.push({ cls: 'rec', short: '🏅 ' + ordn(r.p) + (r.lg ? ' all-time' : ' this season'), full: r.l }));
+    recs.filter(r => r.p > 1).forEach(r => out.push({ cls: 'rec', short: '🏅 ' + ordn(r.p) + (r.lg ? ' all-time' : ' this season'), full: r.l, page: true }));
     const hn = h2hNote(g);
-    if (hn) { const m = hn.match(/(\d+) straight/); out.push({ cls: 'h2h', short: /first win ever/.test(hn) ? 'First win ever' : /snapped/.test(hn) ? 'Streak snapped' : /never beaten/.test(hn) ? 'Never beaten' : m ? m[1] + ' straight' : 'Streak', full: hn }); }
+    if (hn) { const m = hn.match(/(\d+) straight/); out.push({ cls: 'h2h', page: true, short: /first win ever/.test(hn) ? 'First win ever' : /snapped/.test(hn) ? 'Streak snapped' : /never beaten/.test(hn) ? 'Never beaten' : m ? m[1] + ' straight' : 'Streak', full: hn }); }
     return out;
   }
-  const gameBadge = (g, o) => { const n = gameNotes(g, o && o.gotn ? o.label || true : false)[0];
+  const gameBadge = (g, o) => { const n = gameNotes(g, o && o.gotn ? o.label || true : false).find(x => !x.page);
     return n ? '<span class="gbadge gtag ' + n.cls + '"' + (n.full ? ' title="' + n.full.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;') + '"' : '') + '>' + n.short + '</span>' : ''; };
   // the notes at the top of a game page
   function gameNotePanel(g) {
