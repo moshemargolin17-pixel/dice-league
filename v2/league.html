@@ -5218,6 +5218,7 @@ const E = (() => {
     const row = doc => { const { st, started } = quickSummary(doc), [a, h] = doc.names, aw = st.a > st.h;
       return '<div class="qrow"><button type="button" class="qgame" data-act="qopen" data-id="' + esc(doc.id) + '"><span class="qnm' + (st.final && aw ? ' win' : '') + '">' + esc(a) + '</span><b class="num">' + (started ? st.a + '–' + st.h : 'vs') + '</b><span class="qnm' + (st.final && !aw ? ' win' : '') + '">' + esc(h) + '</span>' +
         '<small class="muted">' + (doc.season.rules && doc.season.rules.adv ? 'Advantages · ' : '') + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
+        (st.final ? '<button type="button" class="btn sm" data-act="qrematch" data-id="' + esc(doc.id) + '">Rematch</button>' : '') +
         '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this exhibition">Delete</button></div>'; };
     return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Exhibition</h2></div>' +
       '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '">' + (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '<div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">Start exhibition</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
@@ -5267,16 +5268,25 @@ const E = (() => {
     if (add.length) S.cfg.quickNames = (S.cfg.quickNames || []).concat(add);
     if (add.length || skillNew.length) saveCfg();
     [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
-    const base = S.season || {};
+    quickNew([a.name, h.name], [a.id, h.id], [a.skill || null, h.skill || null], quickRules(mode), (S.season || {}).shape);
+  }
+  // a new exhibition, saved and opened
+  function quickNew(names, pids, skill, rules, shape) {
     const doc = {
-      id: 'q' + Date.now().toString(36), created: Date.now(), names: [a.name, h.name], pids: [a.id, h.id],
-      season: { n: 0, quick: true, shape: base.shape, rules: quickRules(mode), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
+      id: 'q' + Date.now().toString(36), created: Date.now(), names: names.slice(), pids: pids.slice(),
+      season: { n: 0, quick: true, shape, rules: clone(rules), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
         post: { seeds: {}, series: [], games: [] }, champion: null, day: { cur: 1, active: true, startedAt: Date.now(), lastFinalAt: null } },
-      days: { 1: { day: 1, games: {} } }, skill: [a.skill || null, h.skill || null]
+      days: { 1: { day: 1, games: {} } }, skill: (skill || [null, null]).slice()
     };
     S.quickList = (S.quickList || []).concat(doc);
     Store.save('quick/' + doc.id, doc, 0);
     quickEnter(doc);
+  }
+  // the same two players again: same sides, same mode and skills
+  function quickRematch(old) {
+    if (!old) return;
+    if (QUICK) { S.sheet = null; renderSheet(); quickExit(); }
+    quickNew(old.names, old.pids, old.skill, old.season.rules, old.season.shape);
   }
   function quickEnter(doc) {
     if (QUICK) return;
@@ -6344,7 +6354,7 @@ const E = (() => {
     const canEdit = D.cur && st.final && !S.sheet.edit;
     if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
     host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet game-sheet" role="dialog" aria-modal="true" aria-label="Game details"><div class="shd"><strong>' + head + '</strong><span class="shbtns">' +
-      (canEdit ? '<button type="button" class="btn sm" data-act="edit">Edit</button>' : '') +
+      (QUICK && st.final && !S.sheet.edit ? '<button type="button" class="btn sm primary" data-act="qrematch">Rematch</button>' : '') + (canEdit ? '<button type="button" class="btn sm" data-act="edit">Edit</button>' : '') +
       '<button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
     cleanHints(host);
     host.querySelectorAll('.schips-wrap .schips').forEach(c => { const on = c.querySelector('.schip.on'); if (on) c.scrollLeft = Math.max(0, on.offsetLeft - c.offsetLeft); });
@@ -6787,6 +6797,7 @@ const E = (() => {
       case 'stand': S.standView = el.dataset.v; render(); break;
       case 'scope': S.statsScope = el.dataset.v; render(); break;
       case 'qstart': quickStart(); break;
+      case 'qrematch': quickRematch(QUICK ? QUICK.doc : (S.quickList || []).find(q => q.id === el.dataset.id)); break;
       case 'qmode': {   // switch modes in place, keeping what's picked
         S.qMode = el.dataset.v; try { localStorage.setItem(LSK + 'qmode', S.qMode); } catch (x) { /* */ }
         const form = el.closest('.qform'); if (form) form.classList.toggle('plain', S.qMode === 'plain');
