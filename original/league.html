@@ -585,6 +585,16 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 
 /* teams */
 .tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:10px}
+.qsides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-bottom:14px}
+.qside{display:flex;flex-direction:column;gap:6px}
+.qside label{font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.qform .btn.big{width:100%;margin-bottom:8px}
+.qlist{display:flex;flex-direction:column;gap:8px}
+.qrow{display:flex;gap:8px;align-items:center}
+.qgame{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:center;appearance:none;background:var(--panel-2);color:var(--ink);border:0;border-radius:calc(var(--radius) - 2px);padding:10px 12px;cursor:pointer;font:inherit}
+.qgame .qnm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qgame .qnm.win{font-weight:800}
+.qgame small{grid-column:1 / -1;margin-top:2px}
 .tcard{appearance:none;text-align:left;background:var(--panel);color:var(--ink);border:var(--panel-border);box-shadow:var(--shadow);border-radius:var(--radius);padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-width:0}
 .tcard b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tcard .trow{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}
@@ -2104,8 +2114,8 @@ const E = (() => {
   const seasonPath = n => 'seasons/s' + n;
   const dayPath = (n, d) => 'seasons/s' + n + '/days/d' + pad3(d);
   const saveCfg = () => Store.save('league/config', S.cfg, 0);
-  const saveSeason = () => Store.save(seasonPath(S.season.n), S.season, 0);
-  const saveDay = (d, delay) => Store.save(dayPath(S.season.n, d), S.days[d], delay || 0);
+  const saveSeason = () => { if (!QUICK) Store.save(seasonPath(S.season.n), S.season, 0); };
+  const saveDay = (d, delay) => (QUICK ? Store.save('quick/' + QUICK.doc.id, QUICK.doc, delay || 0) : Store.save(dayPath(S.season.n, d), S.days[d], delay || 0));
 
   function defaultConfig() {
     const players = [];
@@ -2231,6 +2241,7 @@ const E = (() => {
     return { season, days, games, byId, reg, rows, ru, cur: !!(S.season && season.n === S.season.n) };
   }
   let D = null;
+  let QUICK = null;   // a quick game being played: { doc, real } (the league's own season, days and data while it's open)
   const refresh = () => { D = S.season ? derive(S.season, S.days) : null; };
 
   // a season's 30 seats hold player profiles; a season with no roster (every season before rosters) has seat = profile
@@ -2239,9 +2250,9 @@ const E = (() => {
   const seatOf = id => seatIn(D, id);
   const nm = id => (S.cfg.players[id] && S.cfg.players[id].name) || 'Player ' + (id + 1);
   const snm = id => (S.cfg.players[id] && S.cfg.players[id].short) || 'P' + (id + 1);
-  const P = p => S.cfg.players[pid(p)];
-  const pname = p => nm(pid(p));
-  const sname = p => snm(pid(p));   // short name, for tight spots
+  const P = p => (QUICK ? (QUICK.doc.pids[p] != null && S.cfg.players[QUICK.doc.pids[p]]) || {} : S.cfg.players[pid(p)]);
+  const pname = p => (QUICK ? QUICK.doc.names[p] || '' : nm(pid(p)));
+  const sname = p => (QUICK ? QUICK.doc.names[p] || '' : snm(pid(p)));   // short name, for tight spots
   const rec = (rows, p) => rows[p].w + '–' + rows[p].l;
   // record shown on a game: as it stood right after a finished regular-season game, otherwise current
   const recAt = (g, p) => { if (g.type === 'reg' && g.post) { const x = p === g.a ? g.post.a : g.post.h; return x[0] + '–' + x[1]; } return rec(D.rows, p); };
@@ -2336,7 +2347,7 @@ const E = (() => {
     return (t ? 'W' : 'L') + n;
   };
   // scoreboard record line with the streak on the outside edge: "W3 · 30–38 · 15–17 away" / "30–38 · 15–17 home · L1"
-  const recStreak = (g, p) => { const k = g.type === 'reg' ? streakAt(g, p) : '', r = recLine(g, p); return !k ? r : p === g.a ? '<b class="sb-streak">' + k + '</b> · ' + r : r + ' · <b class="sb-streak">' + k + '</b>'; };
+  const recStreak = (g, p) => { if (QUICK) return ''; const k = g.type === 'reg' ? streakAt(g, p) : '', r = recLine(g, p); return !k ? r : p === g.a ? '<b class="sb-streak">' + k + '</b> · ' + r : r + ' · <b class="sb-streak">' + k + '</b>'; };
   // series status as of a game (after it if final, before it otherwise)
   function seriesAt(x, g) {
     const inf = seriesInfo(D, x);
@@ -2836,6 +2847,7 @@ const E = (() => {
     saveCfg();
   }
   function checkAutoEnd() {
+    if (QUICK) return;
     if (!S.ready || !S.season) return;
     const s = S.season;
     const t = s.day.lastFinalAt || s.day.startedAt;
@@ -3226,6 +3238,7 @@ const E = (() => {
     return n ? '<span class="gbadge gtag ' + n.cls + '"' + (n.full && n.cls !== 'rec' ? ' title="' + n.full.replace(/<[^>]+>/g, '').replace(/"/g, '&quot;') + '"' : '') + '>' + n.short + '</span>' : ''; };
   // the notes at the top of a game page
   function gameNotePanel(g) {
+    if (QUICK) return '';
     const list = gameNotes(g, false), more = (g.st.final && g.rec && g.rec.pp) || [];
     if (!list.length && !more.length) return '';
     return '<div class="gnotes">' + list.map(n => '<div class="gnote"><span class="gtag ' + n.cls + '">' + n.short + '</span>' + (n.cls === 'gotn' || n.cls === 'upset' || n.cls === 'comeback' || n.cls === 'lchg' ? '' : '<span>' + n.full + '</span>') + '</div>').join('') + more.map(h => '<div class="gnote"><span>' + h + '</span></div>').join('') + '</div>';
@@ -3978,7 +3991,7 @@ const E = (() => {
     S.sheet = { list: { title: nm(id) + ' · ' + label, rows: xs.map((x, i) => ({ n: x.n, id: x.g.id, sno: '#' + (i + 1), line: gameLine(x, id, multi), tag: roundTag(x.g), v: scoreTxt(x.g, id) })) }, back: cur && cur.rank ? cur : null };
     renderSheet();
   }
-  function closeSheet() { S.sheet = (S.sheet && S.sheet.back) || null; renderSheet(); }
+  function closeSheet() { if (QUICK) { S.sheet = null; renderSheet(); quickExit(); return; } S.sheet = (S.sheet && S.sheet.back) || null; renderSheet(); }
   const kv = (k, v) => '<div><small>' + k + '</small><strong>' + v + '</strong></div>';
   /* ---------- stat boxes, career, player history ---------- */
   let HOME_D = null;   // the current season's derived data (D can be swapped to a past season while rendering)
@@ -4155,7 +4168,7 @@ const E = (() => {
     return pn >= 4 ? short(pw) + ' has won ' + pn + ' straight in this matchup' : '';
   }
   // the end-of-game note: the score and any league record
-  const finalMsg = g => 'Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h + (recordsOf(g).length ? ' · 🏅 Record' : '');
+  const finalMsg = g => 'Final: ' + pname(g.a) + ' ' + g.st.a + ', ' + pname(g.h) + ' ' + g.st.h + (!QUICK && recordsOf(g).length ? ' · 🏅 Record' : '');
 
   /* ---------- career rankings (all seasons): regular season and playoffs, each on its own ---------- */
   // where a player ranks among everyone who has played: rank by fn over the players in tot (ok: who qualifies); ties share a rank.
@@ -4272,6 +4285,7 @@ const E = (() => {
   const msTotals = id => { const t = careerOf(id).t; return { w: t.w, p: t.pf }; };
   // after a game ends: a milestone reached (regular season), or a first playoff win or first series win
   function milestoneCheck(g) {
+    if (QUICK) return;   // quick games don't count
     if (!g || !g.st.final || g.pa == null) return;
     const hits = [], win = g.st.a > g.st.h ? g.pa : g.ph;
     if (g.type === 'reg') [[g.pa, g.st.a, g.st.h], [g.ph, g.st.h, g.st.a]].forEach(([id, f, a]) => {
@@ -4955,6 +4969,78 @@ const E = (() => {
   }
 
   /* ---------- settings ---------- */
+  /* ---------- quick games: a one-off game between any two names; nothing counts in the league ---------- */
+  function quickSummary(doc) {
+    const back = S.season && S.season.shape;
+    try {
+      L.use(doc.season.shape);
+      const rec = doc.days && doc.days[1] && doc.days[1].games && doc.days[1].games.r0;
+      const st = L.gameState(rec ? unflat(rec.r) : [], E.rulesOf(doc.season));
+      return { st, started: !!(rec && (rec.started || (rec.r || []).length)) };
+    } finally { L.use(back); }
+  }
+  function viewQuick() {
+    if (!S.quickList) {
+      if (!S.quickLoading) { S.quickLoading = true; Store.list('quick').then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }).catch(() => { S.quickList = []; }).finally(() => { S.quickLoading = false; if (S.view === 'quick') render(); }); }
+      return '<div class="loading">Loading quick games…</div>';
+    }
+    const saved = S.cfg.quickNames || [];
+    const opts = '<option value="">Choose a player…</option><optgroup label="League players">' + S.cfg.players.map((pl, i) => (pl.deleted ? '' : '<option value="p' + i + '">' + esc(nm(i)) + '</option>')).join('') + '</optgroup>' +
+      (saved.length ? '<optgroup label="Saved names">' + saved.map((n, i) => '<option value="n' + i + '">' + esc(n) + '</option>').join('') + '</optgroup>' : '');
+    const side = (k, lab) => '<div class="qside"><label for="q' + k + '">' + lab + '</label><select id="q' + k + '">' + opts + '</select><input type="text" id="q' + k + 'New" maxlength="24" autocomplete="off" placeholder="Or type a new name"></div>';
+    const list = S.quickList.slice().sort((a, b) => b.created - a.created);
+    const row = doc => { const { st, started } = quickSummary(doc), [a, h] = doc.names, aw = st.a > st.h;
+      return '<div class="qrow"><button type="button" class="qgame" data-act="qopen" data-id="' + esc(doc.id) + '"><span class="qnm' + (st.final && aw ? ' win' : '') + '">' + esc(a) + '</span><b class="num">' + (started ? st.a + '–' + st.h : 'vs') + '</b><span class="qnm' + (st.final && !aw ? ' win' : '') + '">' + esc(h) + '</span>' +
+        '<small class="muted">' + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
+        '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this quick game">Delete</button></div>'; };
+    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Quick game</h2></div>' +
+      '<div class="panel qform"><div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div><button type="button" class="btn primary big" data-act="qstart">Start quick game</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
+      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Quick games</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
+  }
+  function quickStart() {
+    const pick = k => {
+      const typed = (document.getElementById('q' + k + 'New').value || '').trim().replace(/\s+/g, ' ').slice(0, 24), v = document.getElementById('q' + k).value;
+      if (typed) return { name: typed, id: null, typed: true };
+      if (/^p\d+$/.test(v)) { const i = +v.slice(1); return { name: nm(i), id: i }; }
+      if (/^n\d+$/.test(v)) return { name: (S.cfg.quickNames || [])[+v.slice(1)], id: null };
+      return null;
+    };
+    const a = pick('a'), h = pick('h');
+    if (!a || !h) { toast('Choose or type a name for both players.'); return; }
+    if (a.name.toLowerCase() === h.name.toLowerCase()) { toast('Pick two different players.'); return; }
+    // a typed name that isn't a league player is kept for next time
+    const isLeague = n => S.cfg.players.some(pl => !pl.deleted && (pl.name || '').toLowerCase() === n.toLowerCase());
+    const add = [a, h].filter(x => x.typed && !isLeague(x.name) && !(S.cfg.quickNames || []).some(n => n.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
+    if (add.length) { S.cfg.quickNames = (S.cfg.quickNames || []).concat(add); saveCfg(); }
+    [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
+    const base = S.season || {};
+    const doc = {
+      id: 'q' + Date.now().toString(36), created: Date.now(), names: [a.name, h.name], pids: [a.id, h.id],
+      season: { n: 0, quick: true, shape: base.shape, rules: Object.assign({}, E.rulesOf(base), { adv: false }), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
+        post: { seeds: {}, series: [], games: [] }, champion: null, day: { cur: 1, active: true, startedAt: Date.now(), lastFinalAt: null } },
+      days: { 1: { day: 1, games: {} } }
+    };
+    S.quickList = (S.quickList || []).concat(doc);
+    Store.save('quick/' + doc.id, doc, 0);
+    quickEnter(doc);
+  }
+  function quickEnter(doc) {
+    if (QUICK) return;
+    QUICK = { doc, real: { season: S.season, days: S.days, D } };
+    if (S.poss) S.poss = null;
+    useCtx({ season: doc.season, days: doc.days, D: null });
+    refresh();
+    S.sheet = { gid: 'r0' };
+    renderSheet(); render();
+  }
+  function quickExit() {
+    if (!QUICK) return;
+    const real = QUICK.real;
+    if (S.poss) S.poss = null;
+    QUICK = null;
+    useCtx(real);
+    render();
+  }
   function viewSettings() {
     const s = S.season, c = S.cfg;
     const anyRolls = Object.values(S.days).some(d => Object.keys(d.games || {}).length);
@@ -5222,12 +5308,12 @@ const E = (() => {
     const gg = D.byId[S.sheet.gid];
     const st = gg.st;
     const x = gg.sid ? (D.season.post.series || []).find(s => s.id === gg.sid) : null;
-    const head = (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
+    const head = QUICK ? 'Quick game' : (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
     // a playoff game: each player's seed in a chip next to their name, and the series score as a line in the middle
     const si0 = x && x.bo > 1 ? seriesAt(x, gg) : null;
     const seedNo = p => (gg.type === 'reg' ? null : gg.type === 'playin' ? origSeed(p) : seedOf(p));
     const serChip = p => (seedNo(p) ? '<span class="name-ser" title="Seed">' + seedNo(p) + '</span>' : '');
-    const nameLink = p => '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
+    const nameLink = p => QUICK ? '<span class="teamlink">' + esc(pname(p)) + '</span>' : '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
     const serLine = (() => { if (!si0) return ''; const a = si0.wh, b = si0.wl, need = L.winsNeeded(x.bo), lead = a > b ? x.hi : x.lo;
       return Math.max(a, b) >= need ? esc(sname(lead)) + ' wins ' + Math.max(a, b) + '–' + Math.min(a, b) : a === b ? 'Series tied ' + a + '–' + b : esc(sname(lead)) + ' leads ' + Math.max(a, b) + '–' + Math.min(a, b); })();
     let body = gameNotePanel(gg) + '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + nameLink(gg.a) + serChip(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small><div class="big">' + st.a + '</div></div>' +
@@ -5256,7 +5342,7 @@ const E = (() => {
     const series = x
       ? '<section class="matchup-panel post-series"><div class="seg sm sertabs">' + [['po', 'Playoff series'], ['ss', 'Season series']].map(([k, l]) => '<button type="button" class="' + (serTab === k ? 'on' : '') + '" data-act="sertab" data-v="' + k + '">' + l + '</button>').join('') + '</div>' +
         (serTab === 'po' ? '<h3 class="h3">' + (x.bo === 1 ? esc(roundName(x.round)) + ' · Single game' : esc(roundName(x.round)) + ' · Best of ' + x.bo) + '</h3>' + seriesMatchups(gg, x) : seasonSeriesStrip(gg)) + '</section>'
-      : '<section class="matchup-panel">' + seasonSeriesStrip(gg) + '</section>';
+      : QUICK ? '' : '<section class="matchup-panel">' + seasonSeriesStrip(gg) + '</section>';
     let main = '', aside = series;
     if (S.sheet.edit) main += editBlock(gg);
     else if (can && !st.final) main += entryBlock(gg);
@@ -5272,7 +5358,7 @@ const E = (() => {
     }
     // before Start Game: the pregame. During the game: live lead stats with the series under them. Once it's final: flow and game stats
     const liveGame = !st.final && (st.n > 0 || gameStarted(gg)) && !S.sheet.edit;
-    if (!st.n && !S.sheet.edit && !st.final && !gameStarted(gg)) main += pregamePanel(gg, x);
+    if (!st.n && !S.sheet.edit && !st.final && !gameStarted(gg) && !QUICK) main += pregamePanel(gg, x);
     if (liveGame) aside = '<section class="matchup-panel game-stats live-stats"><h3 class="h3">Game stats</h3><div class="gstats">' +
       '<div><small>Lead changes</small><strong>' + st.lc + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.a)) + '</small><strong>' + st.bigA + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.h)) + '</small><strong>' + st.bigH + '</strong></div></div></section>' + series;   // with the season (or playoff) series under it
     if (st.final && !S.sheet.edit) {
@@ -5397,6 +5483,13 @@ const E = (() => {
     return '<svg class="logo" width="38" height="38" viewBox="0 0 44 44" aria-hidden="true"><rect x="17" y="3" width="24" height="24" rx="6" fill="#2F6FDB" stroke="#2F6FDB" stroke-width="2"></rect><g fill="#FFFFFF"><circle cx="23" cy="9" r="2.4"></circle><circle cx="29" cy="15" r="2.4"></circle><circle cx="35" cy="21" r="2.4"></circle></g><rect x="3" y="17" width="24" height="24" rx="6" fill="#D33A2C"></rect><g fill="#FFFFFF"><circle cx="9" cy="23" r="2.4"></circle><circle cx="21" cy="23" r="2.4"></circle><circle cx="15" cy="29" r="2.4"></circle><circle cx="9" cy="35" r="2.4"></circle><circle cx="21" cy="35" r="2.4"></circle></g></svg>';
   }
   function render() {
+    if (!QUICK) return render0();
+    const q = { season: S.season, days: S.days, D };
+    useCtx(QUICK.real);
+    try { render0(); } finally { useCtx(q); }
+  }
+  function useCtx(c) { S.season = c.season; S.days = c.days; D = c.D; L.use(S.season && S.season.shape); }
+  function render0() {
     if (!S.ready) return;
     const sx = window.scrollX, sy = window.scrollY;
     if (S.view === 'race') S.view = 'standings';   // the Playoffs page moved to Standings
@@ -5408,7 +5501,7 @@ const E = (() => {
     if (S.view === 'bracket' && !bracketOn) S.view = 'standings';
     const divsOn = L.hasDivs() || L.confCount() > 1;
     if (S.view === 'divisions' && !divsOn) S.view = 'standings';
-    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['settings', 'Settings']];
+    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Quick game'], ['settings', 'Settings']];
     const keepD = D; HOME_D = keepD;
     try {
       if (pastView && !S.past[S.vs]) { main = '<div class="loading">Loading Season ' + S.vs + '…</div>'; loadPast(S.vs).then(() => render()); }
@@ -5423,6 +5516,7 @@ const E = (() => {
         else if (S.view === 'stats') main = viewStats();
         else if (S.view === 'wrapup') main = viewWrapup();
         else if (S.view === 'settings') main = viewSettings();
+        else if (S.view === 'quick') main = viewQuick();
         else main = viewHome();
       }
     } finally { D = keepD; L.use(S.season && S.season.shape); }
@@ -5640,6 +5734,13 @@ const E = (() => {
       case 'end': endDay(false); break;
       case 'stand': S.standView = el.dataset.v; render(); break;
       case 'scope': S.statsScope = el.dataset.v; render(); break;
+      case 'qstart': quickStart(); break;
+      case 'qopen': { const doc = (S.quickList || []).find(q => q.id === el.dataset.id); if (doc) quickEnter(doc); break; }
+      case 'qdel': {
+        const doc = (S.quickList || []).find(q => q.id === el.dataset.id);
+        if (doc && confirm('Delete this quick game?')) { S.quickList = S.quickList.filter(q => q !== doc); Store.del('quick/' + doc.id).catch(() => toast('Could not delete it online. Try again.')); render(); }
+        break;
+      }
       case 'sort': { const v = el.dataset.v; if (S.statsSort === v) S.statsDir *= -1; else { S.statsSort = v; S.statsDir = (v === 'l' || v === 'oppg') ? 1 : -1; } render(); break; }
       case 'close': closeSheet(); break;
       case 'chip': { const inp = document.getElementById(el.dataset.t); if (inp) { inp.value = el.dataset.v; el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); readyCheck(); if (el.dataset.t === 'rollA') { const h = document.getElementById('rollH'); if (h) h.focus(); } } break; }
