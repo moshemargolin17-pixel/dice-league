@@ -636,6 +636,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .qsides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-bottom:14px}
 .qside{display:flex;flex-direction:column;gap:6px}
 .qside label{font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.qmodes{margin-bottom:14px}
+.qform.plain .qsk,.qform.plain .qadv{display:none}
 .qadv{background:var(--panel-2);border-radius:calc(var(--radius) - 2px);padding:10px 12px;margin-bottom:14px;display:flex;flex-direction:column;gap:3px;font-size:14px}
 .qadv small{font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .qform .btn.big{width:100%;margin-bottom:8px}
@@ -5191,6 +5193,16 @@ const E = (() => {
       return { st, started: !!(rec && (rec.started || (rec.r || []).length)) };
     } finally { L.use(back); }
   }
+  // exhibition rules: the league's own, with advantages on or off (2.0 has no advantages)
+  const advOK = () => !!E.rulesOf({ rules: Object.assign({}, E.RULES_V7, { adv: true }) }).adv;
+  function quickRules(mode) {
+    const base = clone(E.rulesOf(S.season || {}));
+    if (mode !== 'adv') return Object.assign(base, { adv: false });
+    if (base.adv) return base;
+    const V = E.RULES_V7;
+    return Object.assign(base, { adv: true, single: V.single, double: V.double, flex: V.flex, homeCalls: V.homeCalls, skillCalls: clone(V.skillCalls), lead: V.lead });
+  }
+  const quickMode = () => { if (!advOK()) return 'plain'; if (!S.qMode) { try { S.qMode = localStorage.getItem(LSK + 'qmode'); } catch (e) { /* */ } } return S.qMode === 'adv' || S.qMode === 'plain' ? S.qMode : (S.season && E.rulesOf(S.season).adv ? 'adv' : 'plain'); };
   function viewQuick() {
     if (!S.quickList) {
       if (!S.quickLoading) { S.quickLoading = true; Store.list('quick').then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }).catch(() => { S.quickList = []; }).finally(() => { S.quickLoading = false; if (S.view === 'quick') render(); }); }
@@ -5199,16 +5211,16 @@ const E = (() => {
     const saved = S.cfg.quickNames || [];
     const opts = '<option value="">Choose a player…</option><optgroup label="League players">' + S.cfg.players.map((pl, i) => (pl.deleted ? '' : '<option value="p' + i + '">' + esc(nm(i)) + '</option>')).join('') + '</optgroup>' +
       (saved.length ? '<optgroup label="Saved names">' + saved.map((n, i) => '<option value="n' + i + '">' + esc(n) + '</option>').join('') + '</optgroup>' : '');
-    const adv = !!(S.season && E.rulesOf(S.season).adv);
-    const skillSel = k => (adv ? '<select id="q' + k + 'Sk" aria-label="Skill for this game"><option value="">Choose skill…</option>' + SKILL_LEVELS.map(v => '<option value="' + v + '">' + starText(v) + '</option>').join('') + '</select>' : '');
+    const adv = advOK(), mode = quickMode();
+    const skillSel = k => (adv ? '<select id="q' + k + 'Sk" class="qsk" aria-label="Skill for this game"><option value="">Choose skill…</option>' + SKILL_LEVELS.map(v => '<option value="' + v + '">' + starText(v) + '</option>').join('') + '</select>' : '');
     const side = (k, lab) => '<div class="qside"><label for="q' + k + '">' + lab + '</label><select id="q' + k + '">' + opts + '</select><input type="text" id="q' + k + 'New" maxlength="24" autocomplete="off" placeholder="Or type a new name">' + skillSel(k) + '</div>';
     const list = S.quickList.slice().sort((a, b) => b.created - a.created);
     const row = doc => { const { st, started } = quickSummary(doc), [a, h] = doc.names, aw = st.a > st.h;
       return '<div class="qrow"><button type="button" class="qgame" data-act="qopen" data-id="' + esc(doc.id) + '"><span class="qnm' + (st.final && aw ? ' win' : '') + '">' + esc(a) + '</span><b class="num">' + (started ? st.a + '–' + st.h : 'vs') + '</b><span class="qnm' + (st.final && !aw ? ' win' : '') + '">' + esc(h) + '</span>' +
-        '<small class="muted">' + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
+        '<small class="muted">' + (doc.season.rules && doc.season.rules.adv ? 'Advantages · ' : '') + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
         '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this exhibition">Delete</button></div>'; };
     return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Exhibition</h2></div>' +
-      '<div class="panel qform"><div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">Start exhibition</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
+      '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '">' + (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '<div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">Start exhibition</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
       (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Exhibitions</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
   }
   const quickKey = x => (x.id != null ? 'p' + x.id : x.name.toLowerCase());
@@ -5231,7 +5243,7 @@ const E = (() => {
     if (!box) return;
     const a = quickPick('a'), h = quickPick('h'), la = +(document.getElementById('qaSk') || {}).value || 0, lh = +(document.getElementById('qhSk') || {}).value || 0;
     if (!a || !h || !la || !lh) { box.innerHTML = '<span class="pmuted">Pick both players and their skill to see the advantages.</span>'; return; }
-    const ru = E.rulesOf(S.season), r = lvl => (ru.skillCalls ? lvl : 2 * (6 - lvl)), al = E.allowance(r(la), r(lh), ru);
+    const ru = quickRules('adv'), r = lvl => (ru.skillCalls ? lvl : 2 * (6 - lvl)), al = E.allowance(r(la), r(lh), ru);
     const line = (x, sd) => '<div><b>' + esc(x.name) + '</b> · ' + advLevel(al, sd) + (al[sd].x ? ' · ' + al[sd].x + ' home call' + (al[sd].x === 1 ? '' : 's') : '') + '</div>';
     box.innerHTML = '<small>Advantages</small>' + line(a, 'a') + line(h, 'h');
   }
@@ -5241,7 +5253,8 @@ const E = (() => {
     const pick = quickPick;
     const a = pick('a'), h = pick('h');
     if (!a || !h) { toast('Choose or type a name for both players.'); return; }
-    if (S.season && E.rulesOf(S.season).adv) {
+    const mode = quickMode();
+    if (mode === 'adv') {
       for (const [x, k] of [[a, 'a'], [h, 'h']]) { const v = +(document.getElementById('q' + k + 'Sk') || {}).value || 0; if (!v) { toast('Choose a skill for ' + x.name + '.'); return; } x.skill = v; }
     }
     if (a.name.toLowerCase() === h.name.toLowerCase()) { toast('Pick two different players.'); return; }
@@ -5257,7 +5270,7 @@ const E = (() => {
     const base = S.season || {};
     const doc = {
       id: 'q' + Date.now().toString(36), created: Date.now(), names: [a.name, h.name], pids: [a.id, h.id],
-      season: { n: 0, quick: true, shape: base.shape, rules: clone(E.rulesOf(base)), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
+      season: { n: 0, quick: true, shape: base.shape, rules: quickRules(mode), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
         post: { seeds: {}, series: [], games: [] }, champion: null, day: { cur: 1, active: true, startedAt: Date.now(), lastFinalAt: null } },
       days: { 1: { day: 1, games: {} } }, skill: [a.skill || null, h.skill || null]
     };
@@ -6774,6 +6787,12 @@ const E = (() => {
       case 'stand': S.standView = el.dataset.v; render(); break;
       case 'scope': S.statsScope = el.dataset.v; render(); break;
       case 'qstart': quickStart(); break;
+      case 'qmode': {   // switch modes in place, keeping what's picked
+        S.qMode = el.dataset.v; try { localStorage.setItem(LSK + 'qmode', S.qMode); } catch (x) { /* */ }
+        const form = el.closest('.qform'); if (form) form.classList.toggle('plain', S.qMode === 'plain');
+        el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el));
+        break;
+      }
       case 'qopen': { const doc = (S.quickList || []).find(q => q.id === el.dataset.id); if (doc) quickEnter(doc); break; }
       case 'qdel': {
         const doc = (S.quickList || []).find(q => q.id === el.dataset.id);
