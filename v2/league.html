@@ -636,6 +636,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .qsides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-bottom:14px}
 .qside{display:flex;flex-direction:column;gap:6px}
 .qside label{font-weight:800;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.qadv{background:var(--panel-2);border-radius:calc(var(--radius) - 2px);padding:10px 12px;margin-bottom:14px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+.qadv small{font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .qform .btn.big{width:100%;margin-bottom:8px}
 .qlist{display:flex;flex-direction:column;gap:8px}
 .qrow{display:flex;gap:8px;align-items:center}
@@ -2413,7 +2415,7 @@ const E = (() => {
   const nm = id => (S.cfg.players[id] && S.cfg.players[id].name) || 'Player ' + (id + 1);
   const snm = id => (S.cfg.players[id] && S.cfg.players[id].short) || 'P' + (id + 1);
   const guestP = lvl => ({ skillLevel: lvl || 3, rating: 2 * (6 - (lvl || 3)), type: 'n' });
-  const P = p => (QUICK ? (QUICK.doc.pids[p] != null && S.cfg.players[QUICK.doc.pids[p]]) || guestP(QUICK.doc.skill && QUICK.doc.skill[p]) : S.cfg.players[pid(p)]);
+  const P = p => { if (!QUICK) return S.cfg.players[pid(p)]; const d = QUICK.doc, lvl = d.skill && d.skill[p], pl = d.pids[p] != null && S.cfg.players[d.pids[p]]; return pl ? (lvl ? Object.assign({}, pl, { skillLevel: lvl, rating: 2 * (6 - lvl) }) : pl) : guestP(lvl); };
   // 2.0 player types: they decide which shots are 3-pointers on die 1 (b = Rebounder, n = All-Rounder, s = Shooter)
   const PTYPES = { b: 'Rebounder', n: 'All-Rounder', s: 'Shooter' };
   // Types are set before a season begins and stay until it's over: locked once Day 1 has started.
@@ -5198,7 +5200,7 @@ const E = (() => {
     const opts = '<option value="">Choose a player…</option><optgroup label="League players">' + S.cfg.players.map((pl, i) => (pl.deleted ? '' : '<option value="p' + i + '">' + esc(nm(i)) + '</option>')).join('') + '</optgroup>' +
       (saved.length ? '<optgroup label="Saved names">' + saved.map((n, i) => '<option value="n' + i + '">' + esc(n) + '</option>').join('') + '</optgroup>' : '');
     const adv = !!(S.season && E.rulesOf(S.season).adv);
-    const skillSel = k => (adv ? '<select id="q' + k + 'Sk" aria-label="Skill for a new name">' + SKILL_LEVELS.map(v => '<option value="' + v + '"' + (v === 3 ? ' selected' : '') + '>' + starText(v) + ' · skill for a new name</option>').join('') + '</select>' : '');
+    const skillSel = k => (adv ? '<select id="q' + k + 'Sk" aria-label="Skill for this game"><option value="">Choose skill…</option>' + SKILL_LEVELS.map(v => '<option value="' + v + '">' + starText(v) + '</option>').join('') + '</select>' : '');
     const side = (k, lab) => '<div class="qside"><label for="q' + k + '">' + lab + '</label><select id="q' + k + '">' + opts + '</select><input type="text" id="q' + k + 'New" maxlength="24" autocomplete="off" placeholder="Or type a new name">' + skillSel(k) + '</div>';
     const list = S.quickList.slice().sort((a, b) => b.created - a.created);
     const row = doc => { const { st, started } = quickSummary(doc), [a, h] = doc.names, aw = st.a > st.h;
@@ -5206,26 +5208,49 @@ const E = (() => {
         '<small class="muted">' + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
         '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this exhibition">Delete</button></div>'; };
     return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Exhibition</h2></div>' +
-      '<div class="panel qform"><div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div><button type="button" class="btn primary big" data-act="qstart">Start exhibition</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
+      '<div class="panel qform"><div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">Start exhibition</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
       (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Exhibitions</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
   }
+  const quickKey = x => (x.id != null ? 'p' + x.id : x.name.toLowerCase());
+  function quickPick(k) {
+    const el = document.getElementById('q' + k), te = document.getElementById('q' + k + 'New');
+    if (!el || !te) return null;
+    const typed = (te.value || '').trim().replace(/\s+/g, ' ').slice(0, 24), v = el.value;
+    if (typed) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === typed.toLowerCase()); return { name: i >= 0 ? nm(i) : typed, id: i >= 0 ? i : null, typed: i < 0 }; }
+    if (/^p\d+$/.test(v)) { const i = +v.slice(1); return { name: nm(i), id: i }; }
+    if (/^n\d+$/.test(v)) return { name: (S.cfg.quickNames || [])[+v.slice(1)], id: null };
+    return null;
+  }
+  const quickLast = x => { const q = S.cfg.quickSkill || {}; return q[quickKey(x)] || (x.id != null ? S.cfg.players[x.id].skillLevel : null) || null; };
+  // after a pick changes: its skill starts at the last one used; then the advantages it gives are shown
+  function quickSync(changed) {
+    if (!/^q[ah]/.test(changed || '')) return;
+    const k = changed.charAt(1), sk = document.getElementById('q' + k + 'Sk');
+    if (sk && !/Sk$/.test(changed)) { const x = quickPick(k); sk.value = x ? String(quickLast(x) || '') : ''; }
+    const box = document.getElementById('qAdv');
+    if (!box) return;
+    const a = quickPick('a'), h = quickPick('h'), la = +(document.getElementById('qaSk') || {}).value || 0, lh = +(document.getElementById('qhSk') || {}).value || 0;
+    if (!a || !h || !la || !lh) { box.innerHTML = '<span class="pmuted">Pick both players and their skill to see the advantages.</span>'; return; }
+    const ru = E.rulesOf(S.season), r = lvl => (ru.skillCalls ? lvl : 2 * (6 - lvl)), al = E.allowance(r(la), r(lh), ru);
+    const line = (x, sd) => '<div><b>' + esc(x.name) + '</b> · ' + advLevel(al, sd) + (al[sd].x ? ' · ' + al[sd].x + ' home call' + (al[sd].x === 1 ? '' : 's') : '') + '</div>';
+    box.innerHTML = '<small>Advantages</small>' + line(a, 'a') + line(h, 'h');
+  }
+  document.addEventListener('change', e => { const id = e.target && e.target.id; if (/^q[ah](Sk)?$/.test(id || '')) quickSync(id); });
+  document.addEventListener('input', e => { const id = e.target && e.target.id; if (/^q[ah]New$/.test(id || '')) quickSync(id); });
   function quickStart() {
-    const pick = k => {
-      const typed = (document.getElementById('q' + k + 'New').value || '').trim().replace(/\s+/g, ' ').slice(0, 24), v = document.getElementById('q' + k).value;
-      const sk = document.getElementById('q' + k + 'Sk');
-      if (typed) return { name: typed, id: null, typed: true, skill: sk ? +sk.value : null };
-      if (/^p\d+$/.test(v)) { const i = +v.slice(1); return { name: nm(i), id: i }; }
-      if (/^n\d+$/.test(v)) { const n = (S.cfg.quickNames || [])[+v.slice(1)]; return { name: n, id: null, skill: (S.cfg.quickSkill || {})[n.toLowerCase()] || null }; }
-      return null;
-    };
+    const pick = quickPick;
     const a = pick('a'), h = pick('h');
     if (!a || !h) { toast('Choose or type a name for both players.'); return; }
+    if (S.season && E.rulesOf(S.season).adv) {
+      for (const [x, k] of [[a, 'a'], [h, 'h']]) { const v = +(document.getElementById('q' + k + 'Sk') || {}).value || 0; if (!v) { toast('Choose a skill for ' + x.name + '.'); return; } x.skill = v; }
+    }
     if (a.name.toLowerCase() === h.name.toLowerCase()) { toast('Pick two different players.'); return; }
     // a typed name that isn't a league player is kept for next time
     const isLeague = n => S.cfg.players.some(pl => !pl.deleted && (pl.name || '').toLowerCase() === n.toLowerCase());
     const add = [a, h].filter(x => x.typed && !isLeague(x.name) && !(S.cfg.quickNames || []).some(n => n.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
-    const skillNew = [a, h].filter(x => x.typed && x.skill && !isLeague(x.name));
-    skillNew.forEach(x => { S.cfg.quickSkill = S.cfg.quickSkill || {}; S.cfg.quickSkill[x.name.toLowerCase()] = x.skill; });
+    [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
+    const skillNew = [a, h].filter(x => x.skill);
+    skillNew.forEach(x => { S.cfg.quickSkill = S.cfg.quickSkill || {}; S.cfg.quickSkill[quickKey(x)] = x.skill; });
     if (add.length) S.cfg.quickNames = (S.cfg.quickNames || []).concat(add);
     if (add.length || skillNew.length) saveCfg();
     [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
