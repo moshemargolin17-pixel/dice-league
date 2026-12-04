@@ -2412,7 +2412,8 @@ const E = (() => {
   const seatOf = id => seatIn(D, id);
   const nm = id => (S.cfg.players[id] && S.cfg.players[id].name) || 'Player ' + (id + 1);
   const snm = id => (S.cfg.players[id] && S.cfg.players[id].short) || 'P' + (id + 1);
-  const P = p => (QUICK ? (QUICK.doc.pids[p] != null && S.cfg.players[QUICK.doc.pids[p]]) || {} : S.cfg.players[pid(p)]);
+  const guestP = lvl => ({ skillLevel: lvl || 3, rating: 2 * (6 - (lvl || 3)), type: 'n' });
+  const P = p => (QUICK ? (QUICK.doc.pids[p] != null && S.cfg.players[QUICK.doc.pids[p]]) || guestP(QUICK.doc.skill && QUICK.doc.skill[p]) : S.cfg.players[pid(p)]);
   // 2.0 player types: they decide which shots are 3-pointers on die 1 (b = Rebounder, n = All-Rounder, s = Shooter)
   const PTYPES = { b: 'Rebounder', n: 'All-Rounder', s: 'Shooter' };
   // Types are set before a season begins and stay until it's over: locked once Day 1 has started.
@@ -5191,27 +5192,30 @@ const E = (() => {
   function viewQuick() {
     if (!S.quickList) {
       if (!S.quickLoading) { S.quickLoading = true; Store.list('quick').then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }).catch(() => { S.quickList = []; }).finally(() => { S.quickLoading = false; if (S.view === 'quick') render(); }); }
-      return '<div class="loading">Loading quick games…</div>';
+      return '<div class="loading">Loading exhibitions…</div>';
     }
     const saved = S.cfg.quickNames || [];
     const opts = '<option value="">Choose a player…</option><optgroup label="League players">' + S.cfg.players.map((pl, i) => (pl.deleted ? '' : '<option value="p' + i + '">' + esc(nm(i)) + '</option>')).join('') + '</optgroup>' +
       (saved.length ? '<optgroup label="Saved names">' + saved.map((n, i) => '<option value="n' + i + '">' + esc(n) + '</option>').join('') + '</optgroup>' : '');
-    const side = (k, lab) => '<div class="qside"><label for="q' + k + '">' + lab + '</label><select id="q' + k + '">' + opts + '</select><input type="text" id="q' + k + 'New" maxlength="24" autocomplete="off" placeholder="Or type a new name"></div>';
+    const adv = !!(S.season && E.rulesOf(S.season).adv);
+    const skillSel = k => (adv ? '<select id="q' + k + 'Sk" aria-label="Skill for a new name">' + SKILL_LEVELS.map(v => '<option value="' + v + '"' + (v === 3 ? ' selected' : '') + '>' + starText(v) + ' · skill for a new name</option>').join('') + '</select>' : '');
+    const side = (k, lab) => '<div class="qside"><label for="q' + k + '">' + lab + '</label><select id="q' + k + '">' + opts + '</select><input type="text" id="q' + k + 'New" maxlength="24" autocomplete="off" placeholder="Or type a new name">' + skillSel(k) + '</div>';
     const list = S.quickList.slice().sort((a, b) => b.created - a.created);
     const row = doc => { const { st, started } = quickSummary(doc), [a, h] = doc.names, aw = st.a > st.h;
       return '<div class="qrow"><button type="button" class="qgame" data-act="qopen" data-id="' + esc(doc.id) + '"><span class="qnm' + (st.final && aw ? ' win' : '') + '">' + esc(a) + '</span><b class="num">' + (started ? st.a + '–' + st.h : 'vs') + '</b><span class="qnm' + (st.final && !aw ? ' win' : '') + '">' + esc(h) + '</span>' +
         '<small class="muted">' + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
-        '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this quick game">Delete</button></div>'; };
-    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Quick game</h2></div>' +
-      '<div class="panel qform"><div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div><button type="button" class="btn primary big" data-act="qstart">Start quick game</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
-      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Quick games</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
+        '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this exhibition">Delete</button></div>'; };
+    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Exhibition</h2></div>' +
+      '<div class="panel qform"><div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div><button type="button" class="btn primary big" data-act="qstart">Start exhibition</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
+      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Exhibitions</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
   }
   function quickStart() {
     const pick = k => {
       const typed = (document.getElementById('q' + k + 'New').value || '').trim().replace(/\s+/g, ' ').slice(0, 24), v = document.getElementById('q' + k).value;
-      if (typed) return { name: typed, id: null, typed: true };
+      const sk = document.getElementById('q' + k + 'Sk');
+      if (typed) return { name: typed, id: null, typed: true, skill: sk ? +sk.value : null };
       if (/^p\d+$/.test(v)) { const i = +v.slice(1); return { name: nm(i), id: i }; }
-      if (/^n\d+$/.test(v)) return { name: (S.cfg.quickNames || [])[+v.slice(1)], id: null };
+      if (/^n\d+$/.test(v)) { const n = (S.cfg.quickNames || [])[+v.slice(1)]; return { name: n, id: null, skill: (S.cfg.quickSkill || {})[n.toLowerCase()] || null }; }
       return null;
     };
     const a = pick('a'), h = pick('h');
@@ -5220,14 +5224,17 @@ const E = (() => {
     // a typed name that isn't a league player is kept for next time
     const isLeague = n => S.cfg.players.some(pl => !pl.deleted && (pl.name || '').toLowerCase() === n.toLowerCase());
     const add = [a, h].filter(x => x.typed && !isLeague(x.name) && !(S.cfg.quickNames || []).some(n => n.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
-    if (add.length) { S.cfg.quickNames = (S.cfg.quickNames || []).concat(add); saveCfg(); }
+    const skillNew = [a, h].filter(x => x.typed && x.skill && !isLeague(x.name));
+    skillNew.forEach(x => { S.cfg.quickSkill = S.cfg.quickSkill || {}; S.cfg.quickSkill[x.name.toLowerCase()] = x.skill; });
+    if (add.length) S.cfg.quickNames = (S.cfg.quickNames || []).concat(add);
+    if (add.length || skillNew.length) saveCfg();
     [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
     const base = S.season || {};
     const doc = {
       id: 'q' + Date.now().toString(36), created: Date.now(), names: [a.name, h.name], pids: [a.id, h.id],
-      season: { n: 0, quick: true, shape: base.shape, rules: Object.assign({}, E.rulesOf(base), { adv: false }), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
+      season: { n: 0, quick: true, shape: base.shape, rules: clone(E.rulesOf(base)), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
         post: { seeds: {}, series: [], games: [] }, champion: null, day: { cur: 1, active: true, startedAt: Date.now(), lastFinalAt: null } },
-      days: { 1: { day: 1, games: {} } }
+      days: { 1: { day: 1, games: {} } }, skill: [a.skill || null, h.skill || null]
     };
     S.quickList = (S.quickList || []).concat(doc);
     Store.save('quick/' + doc.id, doc, 0);
@@ -6225,7 +6232,7 @@ const E = (() => {
     // 2.0: the score counts each possession as soon as it's in, before the roll is logged
     const live = S.sheet.edit ? { a: 0, h: 0 } : possLive(gg);
     const curPer = L.periodOf(st.n, D.ru).per;
-    const head = QUICK ? 'Quick game' : (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
+    const head = QUICK ? 'Exhibition' : (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
     // a playoff game: each player's seed in a chip next to their name, and the series score as a line in the middle
     const si0 = x && x.bo > 1 ? seriesAt(x, gg) : null;
     const seedNo = p => (gg.type === 'reg' ? null : gg.type === 'playin' ? origSeed(p) : seedOf(p));
@@ -6479,7 +6486,7 @@ const E = (() => {
     if (S.view === 'bracket' && !bracketOn) S.view = 'standings';
     const divsOn = L.hasDivs() || L.confCount() > 1;
     if (S.view === 'divisions' && !divsOn) S.view = 'standings';
-    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Quick game'], ['settings', 'Settings']];
+    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Exhibition'], ['settings', 'Settings']];
     const keepD = D; HOME_D = keepD;
     try {
       if (pastView && !S.past[S.vs]) { main = '<div class="loading">Loading Season ' + S.vs + '…</div>'; loadPast(S.vs).then(() => render()); }
@@ -6745,7 +6752,7 @@ const E = (() => {
       case 'qopen': { const doc = (S.quickList || []).find(q => q.id === el.dataset.id); if (doc) quickEnter(doc); break; }
       case 'qdel': {
         const doc = (S.quickList || []).find(q => q.id === el.dataset.id);
-        if (doc && confirm('Delete this quick game?')) { S.quickList = S.quickList.filter(q => q !== doc); Store.del('quick/' + doc.id).catch(() => toast('Could not delete it online. Try again.')); render(); }
+        if (doc && confirm('Delete this exhibition?')) { S.quickList = S.quickList.filter(q => q !== doc); Store.del('quick/' + doc.id).catch(() => toast('Could not delete it online. Try again.')); render(); }
         break;
       }
       case 'sort': { const v = el.dataset.v; if (S.statsSort === v) S.statsDir *= -1; else { S.statsSort = v; S.statsDir = (v === 'l' || v === 'oppg') ? 1 : -1; } render(); break; }
