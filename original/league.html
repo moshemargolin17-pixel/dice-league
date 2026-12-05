@@ -601,6 +601,25 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .qgame small{grid-column:1 / -1;margin-top:2px}
 .qgame.on{outline:2px solid var(--accent)}
 .qbos{flex-wrap:wrap}
+.qform input[type=text]{width:100%}
+.cupadd{display:flex;gap:8px;flex-wrap:wrap}.cupadd select,.cupadd input{flex:1 1 140px;min-width:0}
+.cupps{display:flex;flex-wrap:wrap;gap:6px}
+.cupp{display:flex;align-items:center;gap:6px;background:var(--panel-2);border-radius:calc(var(--radius) - 2px);padding:4px 4px 4px 10px}
+.cupp .xbtn{width:28px;height:28px;font-size:18px}
+.cuprow{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.cupbr{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}
+.cupcol{display:flex;flex-direction:column;justify-content:space-around;gap:10px;min-width:170px;flex:1}
+.cupser{appearance:none;display:flex;flex-direction:column;gap:4px;background:var(--panel-2);color:var(--ink);border:0;border-radius:calc(var(--radius) - 2px);padding:8px 10px;text-align:left;font:inherit;cursor:pointer}
+.cupser.bye{cursor:default;opacity:.8}
+.cupser:disabled{cursor:default;opacity:.7}
+.cupser .r{display:flex;justify-content:space-between;gap:8px}
+.cupser .r.win{font-weight:800}
+.cupgame .boxscore,.cupgame .game-stats,.cupgame .flow,.cupgame .pbp-full{display:none}
+.cuptabs{flex-wrap:wrap}
+.cupseeds{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.cupseeds .cupp{padding:4px 6px 4px 10px}
+.cupround{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.cupchamp{font-size:18px;font-weight:800;text-align:center}
 .tcard{appearance:none;text-align:left;background:var(--panel);color:var(--ink);border:var(--panel-border);box-shadow:var(--shadow);border-radius:var(--radius);padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-width:0}
 .tcard b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tcard .trow{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}
@@ -5018,7 +5037,7 @@ const E = (() => {
     const adv = advOK(), mode = quickMode();
     const skillSel = k => (adv ? '<select id="q' + k + 'Sk" class="qsk" aria-label="Skill for this game"><option value="">Choose skill…</option>' + SKILL_LEVELS.map(v => '<option value="' + v + '">' + starText(v) + '</option>').join('') + '</select>' : '');
     const side = (k, lab) => '<div class="qside"><label for="q' + k + '">' + lab + '</label><select id="q' + k + '">' + opts + '</select><input type="text" id="q' + k + 'New" maxlength="24" autocomplete="off" placeholder="Or type a new name">' + skillSel(k) + '</div>';
-    const seen = {}, list = S.quickList.slice().sort((a, b) => b.created - a.created).filter(q => !q.ser || (seen[q.ser.id] ? false : (seen[q.ser.id] = true)));
+    const seen = {}, list = S.quickList.slice().sort((a, b) => b.created - a.created).filter(q => !q.cup).filter(q => !q.ser || (seen[q.ser.id] ? false : (seen[q.ser.id] = true)));
     const bo = S.qBo || 1;
     const serRow = doc => { const s = qSerState(doc), [a, h] = s.pair, last = s.last, { st, started } = quickSummary(last);
       return '<div class="qrow"><button type="button" class="qgame" data-act="qopen" data-id="' + esc(last.id) + '"><span class="qnm' + (s.winner === a ? ' win' : '') + '">' + esc(a) + '</span><b class="num">' + s.w[a] + '–' + s.w[h] + '</b><span class="qnm' + (s.winner === h ? ' win' : '') + '">' + esc(h) + '</span>' +
@@ -5083,6 +5102,12 @@ const E = (() => {
   }
   // a new exhibition, saved and opened
   function quickNew(names, pids, skill, rules, shape, ser) {
+    const doc = quickDoc(names, pids, skill, rules, shape, ser);
+    S.quickList = (S.quickList || []).concat(doc);
+    Store.save('quick/' + doc.id, doc, 0);
+    quickEnter(doc);
+  }
+  function quickDoc(names, pids, skill, rules, shape, ser) {
     const doc = {
       id: 'q' + Date.now().toString(36), created: Date.now(), names: names.slice(), pids: pids.slice(),
       season: { n: 0, quick: true, shape, rules: clone(rules), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
@@ -5090,9 +5115,7 @@ const E = (() => {
       days: { 1: { day: 1, games: {} } }, skill: (skill || [null, null]).slice()
     };
     if (ser) doc.ser = ser;
-    S.quickList = (S.quickList || []).concat(doc);
-    Store.save('quick/' + doc.id, doc, 0);
-    quickEnter(doc);
+    return doc;
   }
   // the same two players again: same sides, same mode and skills
   function quickRematch(old) {
@@ -5103,6 +5126,7 @@ const E = (() => {
   }
   // the next game of a series: same players, mode and skills; home follows the playoff pattern (2-2-1-1-1)
   function quickNext(doc) {
+    if (doc && doc.cup) { const t = cupById(doc.cup.cup); if (t) cupPlay(t, 'br', doc.cup.br); return; }
     if (!doc || !doc.ser) return;
     const s = qSerState(doc);
     if (!s.canNext) return;
@@ -5127,6 +5151,210 @@ const E = (() => {
     useCtx(real);
     render();
   }
+  /* ---------- tournaments: everyone plays everyone once, then the top players go into a knockout bracket; nothing counts in the league ---------- */
+  const cupGame = id => (id && (S.quickList || []).find(q => q.id === id)) || null;
+  const cupById = id => (S.cupList || []).find(t => t.id === id) || null;
+  const cupSave = t => Store.save('cup/' + t.id, t, 0);
+  function cupLoad() {
+    if (S.cupList && S.quickList) return true;
+    if (!S.cupLoading) {
+      S.cupLoading = true;
+      Promise.all([S.quickList ? null : Store.list('quick').then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }), Store.list('cup').then(l => { S.cupList = (l || []).filter(t => t && t.id && t.rr); })])
+        .catch(() => { S.quickList = S.quickList || []; S.cupList = S.cupList || []; }).finally(() => { S.cupLoading = false; if (S.view === 'cup') render(); });
+    }
+    return false;
+  }
+  // round robin by the circle method: each round everyone plays once (one sits out with an odd count)
+  function cupRR(order) {
+    const ids = order.slice(); if (ids.length % 2) ids.push(-1);
+    const m = ids.length, out = [];
+    for (let r = 0; r < m - 1; r++) {
+      for (let i = 0; i < m / 2; i++) { const x = ids[i], y = ids[m - 1 - i]; if (x < 0 || y < 0) continue; const sw = (r + i) % 2; out.push({ round: r + 1, a: sw ? y : x, h: sw ? x : y, gid: null }); }
+      ids.splice(1, 0, ids.pop());
+    }
+    return out;
+  }
+  function cupRes(id) { const g = cupGame(id); if (!g) return null; const { st, started } = quickSummary(g); return { g, st, started, final: !!st.final && st.a !== st.h }; }
+  // standings: wins, then head-to-head among those tied, then point difference, then the random draw made at the start
+  function cupTable(t) {
+    const rows = t.names.map((name, i) => ({ i, name, w: 0, l: 0, pf: 0, pa: 0 })), beat = {};
+    let done = 0;
+    t.rr.forEach(m => { const r = cupRes(m.gid); if (!r || !r.final) return; done++; const A = rows[m.a], H = rows[m.h];
+      A.pf += r.st.a; A.pa += r.st.h; H.pf += r.st.h; H.pa += r.st.a; const [w, l] = r.st.a > r.st.h ? [A, H] : [H, A]; w.w++; l.l++; beat[w.i + '>' + l.i] = 1; });
+    rows.forEach(x => { x.h = rows.filter(y => y.w === x.w && beat[x.i + '>' + y.i]).length; });
+    rows.sort((x, y) => y.w - x.w || y.h - x.h || (y.pf - y.pa) - (x.pf - x.pa) || t.draw.indexOf(x.i) - t.draw.indexOf(y.i));
+    return { rows, done, total: t.rr.length, over: done === t.rr.length };
+  }
+  // no round robin: the random draw is the seeding
+  const cupSeeds = t => t.seeds || (!t.rr.length ? t.draw.slice() : null) || (() => { const tb = cupTable(t); return tb.over ? tb.rows.slice(0, t.top).map(r => r.i) : null; })();
+  // bracket slots for a size that's a power of 2 (1 v 8, 4 v 5, 2 v 7, 3 v 6, ...); seeds past the field are byes for the top seeds
+  const cupRounds = t => Math.ceil(Math.log2(t.top));
+  function cupPairs(n) { const B = Math.pow(2, Math.ceil(Math.log2(n))); let o = [1, 2]; while (o.length < B) { const m = o.length * 2 + 1; o = [].concat(...o.map(x => [x, m - x])); } const out = []; for (let i = 0; i < o.length; i += 2) out.push([o[i], o[i + 1]]); return out; }
+  const cupRoundName = (t, r) => { const left = cupRounds(t) - r; return left === 0 ? 'Final' : left === 1 ? 'Semifinals' : left === 2 ? 'Quarterfinals' : 'Round of ' + Math.pow(2, left + 1); };
+  // the bracket as rounds of series; a series' higher seed is home in game 1
+  function cupBracket(t, seeds) {
+    const rounds = [], need = L.winsNeeded(t.bo);
+    let cur = cupPairs(seeds.length).map(([x, y]) => (y > seeds.length ? { hi: seeds[x - 1], lo: null, hs: x, ls: null, bye: true } : { hi: seeds[x - 1], lo: seeds[y - 1], hs: x, ls: y }));
+    for (let r = 1; cur.length; r++) {
+      cur.forEach((x, k) => {
+        x.key = 'b' + r + '-' + k; x.round = r; x.gids = (t.br || {})[x.key] || []; x.wh = 0; x.wl = 0;
+        x.gids.forEach(id => { const z = cupRes(id); if (!z || !z.final) return; if ((z.st.a > z.st.h ? z.g.names[0] : z.g.names[1]) === t.names[x.hi]) x.wh++; else x.wl++; });
+        x.win = x.bye ? x.hi : x.hi == null || x.lo == null ? null : x.wh >= need ? x.hi : x.wl >= need ? x.lo : null;
+      });
+      rounds.push(cur);
+      if (cur.length === 1) break;
+      const nx = [];
+      for (let i = 0; i < cur.length; i += 2) {
+        const a = cur[i], b = cur[i + 1], sa = a.win == null ? null : a.win === a.hi ? a.hs : a.ls, sb = b.win == null ? null : b.win === b.hi ? b.hs : b.ls;
+        nx.push(sa != null && sb != null ? (sa < sb ? { hi: a.win, lo: b.win, hs: sa, ls: sb } : { hi: b.win, lo: a.win, hs: sb, ls: sa }) : { hi: sa != null ? a.win : null, lo: sb != null ? b.win : null, hs: sa, ls: sb, tbd: true });
+      }
+      cur = nx;
+    }
+    return rounds;
+  }
+  function cupState(t) {
+    const tb = cupTable(t), seeds = cupSeeds(t), br = seeds ? cupBracket(t, seeds) : null, fin = br && br[br.length - 1][0];
+    return { tb, seeds, br, champ: fin && fin.win != null ? fin.win : null };
+  }
+  // tournaments are on a neutral floor: no home calls
+  const cupNeutral = ru => { const r = clone(ru); if ('homeCalls' in r) r.homeCalls = 0; delete r.homeCallsFav; return r; };
+  function cupNewGame(t, a, h, info, ser) {
+    const doc = quickDoc([t.names[a], t.names[h]], [t.pids[a], t.pids[h]], [t.skill[a], t.skill[h]], cupNeutral(t.rules), t.shape, ser);
+    doc.cup = info;
+    S.quickList = (S.quickList || []).concat(doc);
+    Store.save('quick/' + doc.id, doc, 0);
+    return doc;
+  }
+  // open a game: a round-robin game, or a bracket series' current game (a new one when the last is final and the series isn't over)
+  function cupPlay(t, kind, key) {
+    let doc = null;
+    if (kind === 'rr') {
+      const m = t.rr[+key]; if (!m) return;
+      doc = cupGame(m.gid);
+      if (!doc) { doc = cupNewGame(t, m.a, m.h, { cup: t.id, rr: +key, label: t.name + ' · Round ' + m.round }); m.gid = doc.id; cupSave(t); }
+    } else {
+      const seeds = cupSeeds(t); if (!seeds) return;
+      const x = [].concat(...cupBracket(t, seeds)).find(y => y.key === key);
+      if (!x || x.hi == null || x.lo == null) return;
+      const last = cupGame(x.gids[x.gids.length - 1]), lz = last && cupRes(last.id);
+      if (last && (!lz.final || x.win != null)) doc = last;
+      else {
+        const no = x.gids.length + 1, home = L.homeFor({ bo: t.bo, hi: x.hi, lo: x.lo }, no), away = home === x.hi ? x.lo : x.hi;
+        doc = cupNewGame(t, away, home, { cup: t.id, br: key, no, label: t.name + ' · ' + cupRoundName(t, x.round) }, t.bo > 1 ? { id: t.id + '-' + key, bo: t.bo, no, p: [t.names[x.lo], t.names[x.hi]] } : null);
+        t.br = t.br || {}; t.br[key] = x.gids.concat(doc.id);
+        if (!t.seeds) t.seeds = seeds.slice();   // the bracket is set once its first game is made
+        cupSave(t);
+      }
+    }
+    quickEnter(doc);
+  }
+  function viewCup() {
+    if (!cupLoad()) return '<div class="loading">Loading tournaments…</div>';
+    const t = S.cupOpen && cupById(S.cupOpen);
+    return t ? viewCupOne(t) : viewCupList();
+  }
+  function viewCupList() {
+    const cf = S.cf = S.cf || { name: '', ps: [], bo: 3, rr: true }, n = cf.ps.length, adv = advOK(), mode = quickMode();
+    const saved = S.cfg.quickNames || [];
+    const opts = '<option value="">Choose a player…</option><optgroup label="League players">' + S.cfg.players.map((pl, i) => (pl.deleted ? '' : '<option value="p' + i + '">' + esc(nm(i)) + '</option>')).join('') + '</optgroup>' +
+      (saved.length ? '<optgroup label="Saved names">' + saved.map((x, i) => '<option value="n' + i + '">' + esc(x) + '</option>').join('') + '</optgroup>' : '');
+    const skSel = (i, v) => (adv ? '<select class="qsk cupsk" data-i="' + i + '" aria-label="Skill"><option value="">Skill…</option>' + SKILL_LEVELS.map(l => '<option value="' + l + '"' + (+v === l ? ' selected' : '') + '>' + starText(l) + '</option>').join('') + '</select>' : '');
+    const seg = (act, cur, xs) => '<div class="seg qbos">' + xs.map(([k, l]) => '<button type="button" class="' + (cur === k ? 'on' : '') + '" data-act="' + act + '" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
+    const form = '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '"><h3 class="h3">New tournament</h3>' +
+      '<input type="text" id="cupName" maxlength="40" autocomplete="off" placeholder="Name (optional)" value="' + esc(cf.name) + '">' +
+      (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') +
+      '<div class="cupadd"><select id="qc" aria-label="Add a player">' + opts + '</select><input type="text" id="qcNew" maxlength="24" autocomplete="off" placeholder="Or type a new name"><button type="button" class="btn" data-act="cupadd">Add</button></div>' +
+      (n ? '<div class="cupps">' + cf.ps.map((x, i) => '<div class="cupp"><span>' + esc(x.name) + '</span>' + skSel(i, x.skill) + '<button type="button" class="xbtn" data-act="cuprm" data-i="' + i + '" aria-label="Remove ' + esc(x.name) + '">×</button></div>').join('') + '</div>' : '') +
+      '<p class="pmuted" style="margin:0">' + (![4, 8, 16, 32, 64].includes(n) ? (n ? n + ' player' + (n === 1 ? '' : 's') + ' · ' : '') + 'A tournament needs 4, 8, 16, 32 or 64 players.' : n + ' players' + (cf.rr ? ' · ' + (n * (n - 1) / 2) + ' round-robin games' : '')) + '</p>' +
+      '<div><small class="muted">Round robin</small>' + seg('cuprr', cf.rr ? 1 : 0, [[1, 'Round robin, then bracket'], [0, 'Bracket only']]) + '</div>' +
+      '<div><small class="muted">Bracket games</small>' + seg('cupbo', cf.bo, [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']]) + '</div>' +
+      '<button type="button" class="btn primary big" data-act="cupstart">Start tournament</button><p class="pmuted" style="margin:0">' + (cf.rr ? 'Everyone plays everyone once, then everyone goes into a knockout bracket seeded by record. Ties: head-to-head, then point differential.' : 'Everyone goes into a knockout bracket with random seeds, which you can change before the first game.') + ' Doesn’t count in the league.</p></div>';
+    const list = (S.cupList || []).slice().sort((a, b) => b.created - a.created);
+    const row = t => { const c = cupState(t), status = c.champ != null ? '🏆 ' + esc(t.names[c.champ]) : c.seeds ? 'Bracket' : 'Round robin · ' + c.tb.done + ' of ' + c.tb.total + ' games';
+      return '<div class="qrow"><button type="button" class="qgame cuprow" data-act="cupopen" data-id="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><small class="muted">' + t.names.length + ' players · ' + status + ' · ' + new Date(t.created).toLocaleDateString() + '</small></button></div>'; };
+    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Tournament</h2></div>' + form +
+      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Tournaments</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
+  }
+  function viewCupOne(t) {
+    const c = cupState(t), N = i => esc(t.names[i]);
+    const table = '<div class="tscroll"><table class="tbl"><tr><th>#</th><th class="l">Player</th><th>W</th><th>L</th><th>Diff</th></tr>' + c.tb.rows.map((r, k) => { const d = r.pf - r.pa;
+      return '<tr' + (k === t.top - 1 && k < c.tb.rows.length - 1 ? ' class="cut"' : '') + '><td>' + (k + 1) + '</td><td class="l">' + esc(r.name) + (c.champ === r.i ? ' 🏆' : '') + '</td><td>' + r.w + '</td><td>' + r.l + '</td><td>' + (d > 0 ? '+' : '') + d + '</td></tr>'; }).join('') + '</table></div>';
+    const need = L.winsNeeded(t.bo);
+    const box = x => {
+      const ready = x.hi != null && x.lo != null, line = (i, sd, w) => '<span class="r' + (x.win != null && x.win === i ? ' win' : '') + '"><span>' + (sd ? '<small class="muted">' + sd + '</small> ' : '') + (i == null ? '<span class="muted">TBD</span>' : N(i)) + '</span><b class="num">' + (ready && (x.gids.length) ? w : '') + '</b></span>';
+      const last = cupRes(x.gids[x.gids.length - 1]), stt = !ready ? '' : x.win != null ? N(x.win) + ' wins' + (t.bo > 1 ? ' ' + Math.max(x.wh, x.wl) + '–' + Math.min(x.wh, x.wl) : '') : !x.gids.length ? 'Play' + (t.bo > 1 ? ' game 1' : '') : last && last.final ? 'Play game ' + (x.gids.length + 1) : (t.bo > 1 ? 'Game ' + x.gids.length + ' · ' : '') + (last && last.started ? 'In progress' : 'Not started');
+      if (x.bye) return '<div class="cupser bye"><span class="r win"><span><small class="muted">' + x.hs + '</small> ' + N(x.hi) + '</span></span><small class="muted">Bye</small></div>';
+      return '<button type="button" class="cupser"' + (ready ? ' data-act="cupplay" data-k="br" data-v="' + x.key + '"' : ' disabled') + '>' + line(x.hi, x.hs, x.wh) + line(x.lo, x.ls, x.wl) + (stt ? '<small class="muted">' + stt + '</small>' : '') + '</button>';
+    };
+    const bracket = c.br ? '<div class="cupbr">' + c.br.map((rd, r) => '<div class="cupcol"><small class="muted">' + cupRoundName(t, r + 1) + '</small>' + rd.map(box).join('') + '</div>').join('') + '</div>'
+      : '<p class="pmuted" style="margin:0">The bracket fills in once every round-robin game is final (' + c.tb.done + ' of ' + c.tb.total + ').</p>';
+    const rounds = {}; t.rr.forEach((m, i) => { (rounds[m.round] = rounds[m.round] || []).push([m, i]); });
+    const game = ([m, i]) => { const z = cupRes(m.gid), st = z && z.st, on = z && z.started, aw = st && st.a > st.h;
+      return '<button type="button" class="qgame" data-act="cupplay" data-k="rr" data-v="' + i + '"><span class="qnm' + (z && z.final && aw ? ' win' : '') + '">' + N(m.a) + '</span><b class="num">' + (on ? st.a + '–' + st.h : 'vs') + '</b><span class="qnm' + (z && z.final && !aw ? ' win' : '') + '">' + N(m.h) + '</span><small class="muted">' + (z && z.final ? 'Final' : on ? esc(st.label || 'In progress') : 'Not started') + '</small></button>'; };
+    // schedule: round-robin games not yet final, then each live bracket series' next game
+    const open = Object.keys(rounds).map(r => [r, rounds[r].filter(([m]) => { const z = cupRes(m.gid); return !z || !z.final; })]).filter(([, xs]) => xs.length);
+    const brNext = c.br ? [].concat(...c.br).filter(x => !x.bye && x.hi != null && x.lo != null && x.win == null).map(x => { const last = cupRes(x.gids[x.gids.length - 1]), nextNo = last && !last.final ? x.gids.length : x.gids.length + 1;
+      return '<button type="button" class="qgame" data-act="cupplay" data-k="br" data-v="' + x.key + '"><span class="qnm">' + N(x.hi) + '</span><b class="num">' + (t.bo > 1 ? x.wh + '–' + x.wl : 'vs') + '</b><span class="qnm">' + N(x.lo) + '</span><small class="muted">' + cupRoundName(t, x.round) + (t.bo > 1 ? ' · Game ' + nextNo : '') + (last && !last.final && last.started ? ' · In progress' : '') + '</small></button>'; }) : [];
+    const sched = (brNext.length ? '<div class="cupround"><small class="muted">Bracket</small><div class="qlist">' + brNext.join('') + '</div></div>' : '') +
+      open.map(([r, xs]) => '<div class="cupround"><small class="muted">Round ' + r + '</small><div class="qlist">' + xs.map(game).join('') + '</div></div>').join('');
+    // games: every final game, newest first
+    const done = (S.quickList || []).filter(q => q.cup && q.cup.cup === t.id).map(q => ({ q, z: cupRes(q.id) })).filter(y => y.z && y.z.final).sort((a, b) => b.q.created - a.q.created);
+    const hist = done.map(({ q, z }) => { const aw = z.st.a > z.st.h, lab = q.cup.rr != null ? 'Round ' + t.rr[q.cup.rr].round : (q.cup.label || '').split(' · ').pop() + (q.ser ? ' · Game ' + q.ser.no : '');
+      return '<button type="button" class="qgame" data-act="cupg" data-id="' + esc(q.id) + '"><span class="qnm' + (aw ? ' win' : '') + '">' + esc(q.names[0]) + '</span><b class="num">' + z.st.a + '–' + z.st.h + '</b><span class="qnm' + (!aw ? ' win' : '') + '">' + esc(q.names[1]) + '</span><small class="muted">' + (lab === 'Final' ? '' : esc(lab) + ' · ') + 'Final' + (z.st.ot ? ' / ' + (z.st.ot === 1 ? 'OT' : z.st.ot + 'OT') : '') + '</small></button>'; }).join('');
+    const brp = '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Bracket · ' + (t.bo > 1 ? 'Best of ' + t.bo : 'Single game') + '</h3>' + bracket + '</div>';
+    // bracket only: seeds can be reordered until the first game is made
+    const seedp = '<div class="panel"><div class="shead"><h3 class="h3">Seeds</h3><button type="button" class="btn sm" data-act="cupshuf">Shuffle</button></div><div class="cupseeds">' + t.draw.map((i, k) =>
+      '<div class="cupp"><b class="num">' + (k + 1) + '</b><span style="flex:1">' + N(i) + '</span><button type="button" class="btn sm" data-act="cupseed" data-k="' + k + '" data-d="-1"' + (k ? '' : ' disabled') + ' aria-label="Move ' + N(i) + ' up">↑</button><button type="button" class="btn sm" data-act="cupseed" data-k="' + k + '" data-d="1"' + (k < t.draw.length - 1 ? '' : ' disabled') + ' aria-label="Move ' + N(i) + ' down">↓</button></div>').join('') +
+      '</div><p class="pmuted" style="margin:8px 0 0">Seeds lock when the first game starts.</p></div>';
+    // stats: points for and against per game, over every final game (round robin and bracket)
+    const sx = t.names.map((name, i) => ({ i, name, gp: 0, pf: 0, pa: 0 }));
+    done.forEach(({ q, z }) => { [[q.names[0], z.st.a, z.st.h], [q.names[1], z.st.h, z.st.a]].forEach(([nmx, f, a]) => { const r = sx.find(y => y.name === nmx); if (r) { r.gp++; r.pf += f; r.pa += a; } }); });
+    const f1 = x => x.toFixed(1), sgn = x => (x > 0 ? '+' : '') + f1(x);
+    const stats = '<div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>GP</th><th>PPG</th><th>OPPG</th><th>Diff</th></tr>' + sx.filter(r => r.gp).sort((a, b) => (b.pf - b.pa) / b.gp - (a.pf - a.pa) / a.gp).map(r =>
+      '<tr><td class="l">' + esc(r.name) + '</td><td>' + r.gp + '</td><td>' + f1(r.pf / r.gp) + '</td><td>' + f1(r.pa / r.gp) + '</td><td>' + sgn((r.pf - r.pa) / r.gp) + '</td></tr>').join('') + '</table></div>';
+    const tabs = (t.rr.length ? [['st', 'Standings']] : []).concat([['sc', 'Schedule'], ['gm', 'Games'], ['br', 'Bracket'], ['sx', 'Stats']]);
+    const tab = (S.cupTab && S.cupTab[t.id]) || (t.rr.length && !c.seeds ? 'st' : 'br');
+    const pane = tab === 'st' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Standings</h3>' + table + '<p class="pmuted" style="margin:8px 0 0">Round robin · ' + c.tb.done + ' of ' + c.tb.total + ' games. Ties: head-to-head, then point differential.</p></div>'
+      : tab === 'sc' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Schedule</h3>' + (sched || '<p class="pmuted" style="margin:0">' + (c.champ != null ? 'All games are played.' : 'Nothing to play right now.') + '</p>') + '</div>'
+      : tab === 'sx' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Stats</h3>' + (done.length ? stats + '<p class="pmuted" style="margin:8px 0 0">Per game, all tournament games.</p>' : '<p class="pmuted" style="margin:0">No finished games yet.</p>') + '</div>'
+      : tab === 'gm' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Games</h3>' + (hist ? '<div class="qlist">' + hist + '</div>' : '<p class="pmuted" style="margin:0">No finished games yet.</p>') + '</div>'
+      : (!t.rr.length && !t.seeds ? seedp : '') + brp;
+    return '<div class="stack" style="gap:16px"><div class="shead"><button type="button" class="btn sm" data-act="cupback">‹ Tournaments</button></div>' +
+      '<div><h2 class="h2">' + esc(t.name) + '</h2><small class="muted">' + t.names.length + ' players' + (t.rules && t.rules.adv ? ' · Advantages' : '') + (t.rr.length ? ' · round robin, then bracket' : ' · bracket only') + ' · doesn’t count in the league</small></div>' +
+      (c.champ != null ? '<div class="panel cupchamp">🏆 ' + N(c.champ) + ' wins the tournament</div>' : '') +
+      '<div class="seg cuptabs">' + tabs.map(([k, l]) => '<button type="button" class="' + (tab === k ? 'on' : '') + '" data-act="cuptab" data-v="' + k + '">' + l + '</button>').join('') + '</div>' + pane +
+      '<div><button type="button" class="btn sm" data-act="cupdel" data-id="' + esc(t.id) + '">Delete tournament</button></div></div>';
+  }
+  function cupAdd() {
+    const x = quickPick('c'), cf = S.cf;
+    if (!x || !x.name) { toast('Choose or type a name.'); return; }
+    if (cf.ps.some(y => y.name.toLowerCase() === x.name.toLowerCase())) { toast(x.name + ' is already in.'); return; }
+    if (cf.ps.length >= 64) { toast('64 players at most.'); return; }
+    if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; }
+    cf.ps.push({ name: x.name, id: x.id, typed: !!x.typed, skill: quickLast(x) });
+    render();
+    const ne = document.getElementById('qcNew'); if (ne) ne.focus();
+  }
+  function cupStart() {
+    const cf = S.cf, n = cf.ps.length, mode = quickMode();
+    if (![4, 8, 16, 32, 64].includes(n)) { toast('A tournament needs 4, 8, 16, 32 or 64 players.'); return; }
+    if (mode === 'adv') { const miss = cf.ps.find(x => !x.skill); if (miss) { toast('Choose a skill for ' + miss.name + '.'); return; } }
+    const isLeague = x => S.cfg.players.some(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.toLowerCase());
+    const add = cf.ps.filter(x => x.typed && !isLeague(x.name) && !(S.cfg.quickNames || []).some(y => y.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
+    if (add.length) S.cfg.quickNames = (S.cfg.quickNames || []).concat(add);
+    if (mode === 'adv') cf.ps.forEach(x => { S.cfg.quickSkill = S.cfg.quickSkill || {}; S.cfg.quickSkill[quickKey(x)] = x.skill; });
+    saveCfg();
+    const draw = cf.ps.map((x, i) => i);
+    for (let i = draw.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [draw[i], draw[j]] = [draw[j], draw[i]]; }
+    const t = { id: 'c' + Date.now().toString(36), created: Date.now(), name: (cf.name || '').trim() || 'Tournament ' + ((S.cupList || []).length + 1),
+      names: cf.ps.map(x => x.name), pids: cf.ps.map(x => (x.id == null ? null : x.id)), skill: cf.ps.map(x => (mode === 'adv' ? x.skill : null)),
+      rules: cupNeutral(quickRules(mode)), shape: (S.season || {}).shape, top: n, bo: cf.bo, draw, rr: cf.rr ? cupRR(draw) : [], seeds: null, br: {} };
+    S.cupList = (S.cupList || []).concat(t); cupSave(t);
+    S.cf = null; S.cupOpen = t.id; render(); window.scrollTo(0, 0);
+  }
+  document.addEventListener('change', e => { const el = e.target; if (el && el.classList && el.classList.contains('cupsk') && S.cf) { const x = S.cf.ps[+el.dataset.i]; if (x) x.skill = +el.value || null; } });
+  document.addEventListener('input', e => { const el = e.target; if (el && el.id === 'cupName' && S.cf) S.cf.name = el.value; });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'qcNew') { e.preventDefault(); cupAdd(); } });
   function viewSettings() {
     const s = S.season, c = S.cfg;
     const anyRolls = Object.values(S.days).some(d => Object.keys(d.games || {}).length);
@@ -5395,7 +5623,7 @@ const E = (() => {
     const st = gg.st;
     const x = gg.sid ? (D.season.post.series || []).find(s => s.id === gg.sid) : null;
     const qs = QUICK && QUICK.doc.ser ? qSerState(QUICK.doc) : null;
-    const head = QUICK ? 'Exhibition' + (qs ? ' · Game ' + QUICK.doc.ser.no : '') : (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
+    const head = QUICK ? (QUICK.doc.cup ? esc(QUICK.doc.cup.label || 'Tournament') : 'Exhibition') + (qs ? ' · Game ' + QUICK.doc.ser.no : '') : (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
     // a playoff game: each player's seed in a chip next to their name, and the series score as a line in the middle
     const si0 = x && x.bo > 1 ? seriesAt(x, gg) : null;
     const seedNo = p => (gg.type === 'reg' ? null : gg.type === 'playin' ? origSeed(p) : seedOf(p));
@@ -5464,8 +5692,8 @@ const E = (() => {
     body += '<div class="game-layout' + (S.sheet.edit ? ' is-editing' : '') + '"><div class="game-main">' + main + '</div>' + (S.sheet.edit ? '' : '<aside class="game-aside">' + aside + '</aside>') + '</div>';
     const canEdit = D.cur && st.final && !S.sheet.edit;
     if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
-    host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet game-sheet" role="dialog" aria-modal="true" aria-label="Game details"><div class="shd"><strong>' + head + '</strong><span class="shbtns">' +
-      (QUICK && st.final && !S.sheet.edit ? (qs && qs.canNext && qs.last === QUICK.doc ? '<button type="button" class="btn sm primary" data-act="qnext">Next game</button>' : !qs || qs.winner ? '<button type="button" class="btn sm primary" data-act="qrematch">Rematch</button>' : '') : '') + (canEdit ? '<button type="button" class="btn sm" data-act="edit">Edit</button>' : '') +
+    host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet game-sheet' + (QUICK && QUICK.doc.cup ? ' cupgame' : '') + '" role="dialog" aria-modal="true" aria-label="Game details"><div class="shd"><strong>' + head + '</strong><span class="shbtns">' +
+      (QUICK && st.final && !S.sheet.edit ? (qs && qs.canNext && qs.last === QUICK.doc ? '<button type="button" class="btn sm primary" data-act="qnext">Next game</button>' : !QUICK.doc.cup && (!qs || qs.winner) ? '<button type="button" class="btn sm primary" data-act="qrematch">Rematch</button>' : '') : '') + (canEdit ? '<button type="button" class="btn sm" data-act="edit">Edit</button>' : '') +
       '<button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
     cleanHints(host);
     host.querySelectorAll('.schips-wrap .schips').forEach(c => { const on = c.querySelector('.schip.on'); if (on) c.scrollLeft = Math.max(0, on.offsetLeft - c.offsetLeft); });
@@ -5589,7 +5817,7 @@ const E = (() => {
     if (S.view === 'bracket' && !bracketOn) S.view = 'standings';
     const divsOn = L.hasDivs() || L.confCount() > 1;
     if (S.view === 'divisions' && !divsOn) S.view = 'standings';
-    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Exhibition'], ['settings', 'Settings']];
+    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Exhibition'], ['cup', 'Tournament'], ['settings', 'Settings']];
     const keepD = D; HOME_D = keepD;
     try {
       if (pastView && !S.past[S.vs]) { main = '<div class="loading">Loading Season ' + S.vs + '…</div>'; loadPast(S.vs).then(() => render()); }
@@ -5605,6 +5833,7 @@ const E = (() => {
         else if (S.view === 'wrapup') main = viewWrapup();
         else if (S.view === 'settings') main = viewSettings();
         else if (S.view === 'quick') main = viewQuick();
+        else if (S.view === 'cup') main = viewCup();
         else main = viewHome();
       }
     } finally { D = keepD; L.use(S.season && S.season.shape); }
@@ -5823,6 +6052,33 @@ const E = (() => {
       case 'stand': S.standView = el.dataset.v; render(); break;
       case 'scope': S.statsScope = el.dataset.v; render(); break;
       case 'qstart': quickStart(); break;
+      case 'cupadd': cupAdd(); break;
+      case 'cuprm': if (S.cf) { S.cf.ps.splice(+el.dataset.i, 1); render(); } break;
+      case 'cuprr': if (S.cf) { S.cf.rr = el.dataset.v === '1'; render(); } break;
+      case 'cupbo': if (S.cf) { S.cf.bo = +el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); } break;
+      case 'cupstart': cupStart(); break;
+      case 'cupopen': S.cupOpen = el.dataset.id; render(); window.scrollTo(0, 0); break;
+      case 'cupseed': case 'cupshuf': {
+        const t = cupById(S.cupOpen); if (!t || t.seeds || t.rr.length) break;
+        const d = t.draw;
+        if (el.dataset.act === 'cupshuf') { for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } }
+        else { const k = +el.dataset.k, j = k + +el.dataset.d; if (j < 0 || j >= d.length) break; [d[k], d[j]] = [d[j], d[k]]; }
+        cupSave(t); render(); break;
+      }
+      case 'cuptab': S.cupTab = S.cupTab || {}; S.cupTab[S.cupOpen] = el.dataset.v; render(); break;
+      case 'cupg': { const g = cupGame(el.dataset.id); if (g) quickEnter(g); break; }
+      case 'cupback': S.cupOpen = null; render(); window.scrollTo(0, 0); break;
+      case 'cupplay': { const t = cupById(S.cupOpen); if (t) cupPlay(t, el.dataset.k, el.dataset.v); break; }
+      case 'cupdel': {
+        const t = cupById(el.dataset.id);
+        if (t && confirm('Delete this tournament and all its games?')) {
+          const ids = t.rr.map(m => m.gid).concat(...Object.values(t.br || {})).filter(Boolean);
+          S.cupList = S.cupList.filter(x => x !== t); S.quickList = (S.quickList || []).filter(q => !ids.includes(q.id)); S.cupOpen = null;
+          Promise.all(ids.map(id => Store.del('quick/' + id)).concat(Store.del('cup/' + t.id))).catch(() => toast('Could not delete it online. Try again.'));
+          render();
+        }
+        break;
+      }
       case 'qnext': quickNext(QUICK ? QUICK.doc : (S.quickList || []).find(q => q.id === el.dataset.id)); break;
       case 'qbo': {   // series length; the form keeps what's picked
         S.qBo = +el.dataset.v || 1;
@@ -6175,6 +6431,7 @@ const E = (() => {
     try { t = localStorage.getItem(LSK + 'theme'); v = localStorage.getItem(LSK + 'view'); } catch (e) { /* */ }
     applyTheme(t || 'mono');
     if (v) S.view = v;
+    if (location.hash === '#tournament') { S.view = 'cup'; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ } }
     app.innerHTML = '<div class="wrap"><div class="loading">Loading your league…</div></div>';
     if (Cloud.on) { try { await cloudGate(); } catch (e) { console.error(e); app.innerHTML = '<div class="wrap"><div class="loading">Couldn’t reach the sign-in server. Check your internet and reload.</div></div>'; return; } app.innerHTML = '<div class="wrap"><div class="loading">Loading your league…</div></div>'; }
     await Store.init();
