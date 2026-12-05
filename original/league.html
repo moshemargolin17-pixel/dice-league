@@ -599,6 +599,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .qgame .qnm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qgame .qnm.win{font-weight:800}
 .qgame small{grid-column:1 / -1;margin-top:2px}
+.qgame.on{outline:2px solid var(--accent)}
+.qbos{flex-wrap:wrap}
 .tcard{appearance:none;text-align:left;background:var(--panel);color:var(--ink);border:var(--panel-border);box-shadow:var(--shadow);border-radius:var(--radius);padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-width:0}
 .tcard b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tcard .trow{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted)}
@@ -4984,6 +4986,17 @@ const E = (() => {
       return { st, started: !!(rec && (rec.started || (rec.r || []).length)) };
     } finally { L.use(back); }
   }
+  // exhibition series: games share ser.id; ser.p is the pair as in game 1 (away, home); game 1's home is the higher seed
+  const qSeries = id => (S.quickList || []).filter(q => q.ser && q.ser.id === id).sort((a, b) => a.ser.no - b.ser.no);
+  function qSerState(doc, upto) {
+    const all = qSeries(doc.ser.id), gs = upto ? all.filter(q => q.ser.no <= upto) : all, pair = (all[0] || doc).ser.p, bo = doc.ser.bo, w = {};
+    pair.forEach(n => { w[n] = 0; });
+    gs.forEach(g => { const { st } = quickSummary(g); if (st.final && st.a !== st.h) { const n = st.a > st.h ? g.names[0] : g.names[1]; w[n] = (w[n] || 0) + 1; } });
+    const need = L.winsNeeded(bo), winner = pair.find(n => w[n] >= need) || null, last = all[all.length - 1] || doc;
+    return { bo, all, pair, w, need, winner, last, canNext: !winner && quickSummary(last).st.final };
+  }
+  const qSerText = (s, short) => { const [a, b] = s.pair, wa = s.w[a], wb = s.w[b], lead = wa > wb ? a : b, hi = Math.max(wa, wb), lo = Math.min(wa, wb);
+    return s.winner ? esc(s.winner) + ' wins ' + hi + '–' + lo : wa === wb ? (short ? 'Tied ' : 'Series tied ') + wa + '–' + wb : esc(lead) + ' leads ' + hi + '–' + lo; };
   // exhibition rules: the league's own, with advantages on or off (2.0 has no advantages)
   const advOK = () => !!E.rulesOf({ rules: Object.assign({}, E.RULES_V7, { adv: true }) }).adv;
   function quickRules(mode) {
@@ -5005,14 +5018,20 @@ const E = (() => {
     const adv = advOK(), mode = quickMode();
     const skillSel = k => (adv ? '<select id="q' + k + 'Sk" class="qsk" aria-label="Skill for this game"><option value="">Choose skill…</option>' + SKILL_LEVELS.map(v => '<option value="' + v + '">' + starText(v) + '</option>').join('') + '</select>' : '');
     const side = (k, lab) => '<div class="qside"><label for="q' + k + '">' + lab + '</label><select id="q' + k + '">' + opts + '</select><input type="text" id="q' + k + 'New" maxlength="24" autocomplete="off" placeholder="Or type a new name">' + skillSel(k) + '</div>';
-    const list = S.quickList.slice().sort((a, b) => b.created - a.created);
-    const row = doc => { const { st, started } = quickSummary(doc), [a, h] = doc.names, aw = st.a > st.h;
+    const seen = {}, list = S.quickList.slice().sort((a, b) => b.created - a.created).filter(q => !q.ser || (seen[q.ser.id] ? false : (seen[q.ser.id] = true)));
+    const bo = S.qBo || 1;
+    const serRow = doc => { const s = qSerState(doc), [a, h] = s.pair, last = s.last, { st, started } = quickSummary(last);
+      return '<div class="qrow"><button type="button" class="qgame" data-act="qopen" data-id="' + esc(last.id) + '"><span class="qnm' + (s.winner === a ? ' win' : '') + '">' + esc(a) + '</span><b class="num">' + s.w[a] + '–' + s.w[h] + '</b><span class="qnm' + (s.winner === h ? ' win' : '') + '">' + esc(h) + '</span>' +
+        '<small class="muted">Best of ' + s.bo + ' · ' + (doc.season.rules && doc.season.rules.adv ? 'Advantages · ' : '') + (s.winner ? qSerText(s) : 'Game ' + last.ser.no + (st.final ? ' final' : started ? ' in progress' : ' not started')) + ' · ' + new Date(s.all[0].created).toLocaleDateString() + '</small></button>' +
+        (s.canNext ? '<button type="button" class="btn sm primary" data-act="qnext" data-id="' + esc(last.id) + '">Next game</button>' : s.winner ? '<button type="button" class="btn sm" data-act="qrematch" data-id="' + esc(last.id) + '">Rematch</button>' : '') +
+        '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(last.id) + '" aria-label="Delete this series">Delete</button></div>'; };
+    const row = doc => { if (doc.ser) return serRow(doc); const { st, started } = quickSummary(doc), [a, h] = doc.names, aw = st.a > st.h;
       return '<div class="qrow"><button type="button" class="qgame" data-act="qopen" data-id="' + esc(doc.id) + '"><span class="qnm' + (st.final && aw ? ' win' : '') + '">' + esc(a) + '</span><b class="num">' + (started ? st.a + '–' + st.h : 'vs') + '</b><span class="qnm' + (st.final && !aw ? ' win' : '') + '">' + esc(h) + '</span>' +
         '<small class="muted">' + (doc.season.rules && doc.season.rules.adv ? 'Advantages · ' : '') + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
         (st.final ? '<button type="button" class="btn sm" data-act="qrematch" data-id="' + esc(doc.id) + '">Rematch</button>' : '') +
         '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this exhibition">Delete</button></div>'; };
     return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Exhibition</h2></div>' +
-      '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '">' + (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '<div class="qsides">' + side('a', 'Away') + side('h', 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">Start exhibition</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
+      '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '">' + (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '<div class="seg qbos">' + [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']].map(([k, l]) => '<button type="button" class="' + (bo === k ? 'on' : '') + '" data-act="qbo" data-v="' + k + '">' + l + '</button>').join('') + '</div>' + '<div class="qsides">' + side('a', bo > 1 ? 'Away in game 1' : 'Away') + side('h', bo > 1 ? 'Home in game 1' : 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">' + (bo > 1 ? 'Start series' : 'Start exhibition') + '</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
       (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Exhibitions</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
   }
   const quickKey = x => (x.id != null ? 'p' + x.id : x.name.toLowerCase());
@@ -5059,16 +5078,18 @@ const E = (() => {
     if (add.length) S.cfg.quickNames = (S.cfg.quickNames || []).concat(add);
     if (add.length || skillNew.length) saveCfg();
     [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
-    quickNew([a.name, h.name], [a.id, h.id], [a.skill || null, h.skill || null], quickRules(mode), (S.season || {}).shape);
+    const bo = S.qBo || 1;
+    quickNew([a.name, h.name], [a.id, h.id], [a.skill || null, h.skill || null], quickRules(mode), (S.season || {}).shape, bo > 1 ? { id: 's' + Date.now().toString(36), bo, no: 1, p: [a.name, h.name] } : null);
   }
   // a new exhibition, saved and opened
-  function quickNew(names, pids, skill, rules, shape) {
+  function quickNew(names, pids, skill, rules, shape, ser) {
     const doc = {
       id: 'q' + Date.now().toString(36), created: Date.now(), names: names.slice(), pids: pids.slice(),
       season: { n: 0, quick: true, shape, rules: clone(rules), sched: [1, 0, 1], roster: null, phase: 'reg', totalDays: 1,
         post: { seeds: {}, series: [], games: [] }, champion: null, day: { cur: 1, active: true, startedAt: Date.now(), lastFinalAt: null } },
       days: { 1: { day: 1, games: {} } }, skill: (skill || [null, null]).slice()
     };
+    if (ser) doc.ser = ser;
     S.quickList = (S.quickList || []).concat(doc);
     Store.save('quick/' + doc.id, doc, 0);
     quickEnter(doc);
@@ -5077,10 +5098,20 @@ const E = (() => {
   function quickRematch(old) {
     if (!old) return;
     if (QUICK) { S.sheet = null; renderSheet(); quickExit(); }
-    quickNew(old.names, old.pids, old.skill, old.season.rules, old.season.shape);
+    const g1 = old.ser ? qSeries(old.ser.id)[0] || old : old;   // a series starts over from game 1's sides
+    quickNew(g1.names, g1.pids, g1.skill, g1.season.rules, g1.season.shape, old.ser ? { id: 's' + Date.now().toString(36), bo: old.ser.bo, no: 1, p: g1.ser.p.slice() } : null);
+  }
+  // the next game of a series: same players, mode and skills; home follows the playoff pattern (2-2-1-1-1)
+  function quickNext(doc) {
+    if (!doc || !doc.ser) return;
+    const s = qSerState(doc);
+    if (!s.canNext) return;
+    const g1 = s.all[0], no = s.all.length + 1, flip = L.homeFor({ bo: s.bo, hi: 'H', lo: 'A' }, no) !== 'H', o = arr => (flip ? arr.slice().reverse() : arr.slice());
+    if (QUICK) { S.sheet = null; renderSheet(); quickExit(); }
+    quickNew(o(g1.names), o(g1.pids), o(g1.skill || [null, null]), g1.season.rules, g1.season.shape, { id: g1.ser.id, bo: s.bo, no, p: g1.ser.p.slice() });
   }
   function quickEnter(doc) {
-    if (QUICK) return;
+    if (QUICK) { if (QUICK.doc === doc) return; S.sheet = null; renderSheet(); quickExit(); }
     QUICK = { doc, real: { season: S.season, days: S.days, D } };
     if (S.poss) S.poss = null;
     useCtx({ season: doc.season, days: doc.days, D: null });
@@ -5363,13 +5394,14 @@ const E = (() => {
     const gg = D.byId[S.sheet.gid];
     const st = gg.st;
     const x = gg.sid ? (D.season.post.series || []).find(s => s.id === gg.sid) : null;
-    const head = QUICK ? 'Exhibition' : (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
+    const qs = QUICK && QUICK.doc.ser ? qSerState(QUICK.doc) : null;
+    const head = QUICK ? 'Exhibition' + (qs ? ' · Game ' + QUICK.doc.ser.no : '') : (gg.type === 'reg' ? (D.cur ? '' : 'Season ' + D.season.n + ' · ') + 'Day ' + gg.day : esc(roundName(gg.round)) + (x && x.bo > 1 ? ' · Game ' + gg.no : '') + ' · Day ' + gg.day);
     // a playoff game: each player's seed in a chip next to their name, and the series score as a line in the middle
     const si0 = x && x.bo > 1 ? seriesAt(x, gg) : null;
     const seedNo = p => (gg.type === 'reg' ? null : gg.type === 'playin' ? origSeed(p) : seedOf(p));
     const serChip = p => (seedNo(p) ? '<span class="name-ser" title="Seed">' + seedNo(p) + '</span>' : '');
     const nameLink = p => QUICK ? '<span class="teamlink">' + esc(pname(p)) + '</span>' : '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
-    const serLine = (() => { if (!si0) return ''; const a = si0.wh, b = si0.wl, need = L.winsNeeded(x.bo), lead = a > b ? x.hi : x.lo;
+    const serLine = (() => { if (qs) return qSerText(qSerState(QUICK.doc, QUICK.doc.ser.no)); if (!si0) return ''; const a = si0.wh, b = si0.wl, need = L.winsNeeded(x.bo), lead = a > b ? x.hi : x.lo;
       return Math.max(a, b) >= need ? esc(sname(lead)) + ' wins ' + Math.max(a, b) + '–' + Math.min(a, b) : a === b ? 'Series tied ' + a + '–' + b : esc(sname(lead)) + ' leads ' + Math.max(a, b) + '–' + Math.min(a, b); })();
     let body = gameNotePanel(gg) + '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + nameLink(gg.a) + serChip(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small><div class="big">' + st.a + '</div></div>' +
       '<div class="mid">' + (!st.n && onToday(gg) && !gameStarted(gg) ? '<button type="button" class="btn primary startgame" data-act="startgame">Start Game</button>' : '<span class="mid-st">' + esc(st.n ? (st.final ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') : st.label) : gameStarted(gg) ? 'Tip-off' : (tipsOn() ? 'Not started' : '')) + '</span>') +
@@ -5397,7 +5429,8 @@ const E = (() => {
     const series = x
       ? '<section class="matchup-panel post-series"><div class="seg sm sertabs">' + [['po', 'Playoff series'], ['ss', 'Season series']].map(([k, l]) => '<button type="button" class="' + (serTab === k ? 'on' : '') + '" data-act="sertab" data-v="' + k + '">' + l + '</button>').join('') + '</div>' +
         (serTab === 'po' ? '<h3 class="h3">' + (x.bo === 1 ? esc(roundName(x.round)) + ' · Single game' : esc(roundName(x.round)) + ' · Best of ' + x.bo) + '</h3>' + seriesMatchups(gg, x) : seasonSeriesStrip(gg)) + '</section>'
-      : QUICK ? '' : '<section class="matchup-panel">' + seasonSeriesStrip(gg) + '</section>';
+      : QUICK ? (qs ? '<section class="matchup-panel"><h3 class="h3">Best of ' + qs.bo + ' · ' + qSerText(qs) + '</h3><div class="qlist">' + qs.all.map(q => { const { st, started } = quickSummary(q), aw = st.a > st.h;
+          return '<button type="button" class="qgame' + (q === QUICK.doc ? ' on' : '') + '" data-act="qopen" data-id="' + esc(q.id) + '"><span class="qnm' + (st.final && aw ? ' win' : '') + '">' + esc(q.names[0]) + '</span><b class="num">' + (started ? st.a + '–' + st.h : 'vs') + '</b><span class="qnm' + (st.final && !aw ? ' win' : '') + '">' + esc(q.names[1]) + '</span><small class="muted">Game ' + q.ser.no + ' · ' + (st.final ? 'Final' : started ? 'In progress' : 'Not started') + '</small></button>'; }).join('') + '</div></section>' : '') : '<section class="matchup-panel">' + seasonSeriesStrip(gg) + '</section>';
     let main = '', aside = series;
     if (S.sheet.edit) main += editBlock(gg);
     else if (can && !st.final) main += entryBlock(gg);
@@ -5432,7 +5465,7 @@ const E = (() => {
     const canEdit = D.cur && st.final && !S.sheet.edit;
     if (!host) { host = document.createElement('div'); host.id = 'sheetHost'; document.body.appendChild(host); }
     host.innerHTML = '<div class="overlay" data-act="closebg"><div class="sheet game-sheet" role="dialog" aria-modal="true" aria-label="Game details"><div class="shd"><strong>' + head + '</strong><span class="shbtns">' +
-      (QUICK && st.final && !S.sheet.edit ? '<button type="button" class="btn sm primary" data-act="qrematch">Rematch</button>' : '') + (canEdit ? '<button type="button" class="btn sm" data-act="edit">Edit</button>' : '') +
+      (QUICK && st.final && !S.sheet.edit ? (qs && qs.canNext && qs.last === QUICK.doc ? '<button type="button" class="btn sm primary" data-act="qnext">Next game</button>' : !qs || qs.winner ? '<button type="button" class="btn sm primary" data-act="qrematch">Rematch</button>' : '') : '') + (canEdit ? '<button type="button" class="btn sm" data-act="edit">Edit</button>' : '') +
       '<button type="button" class="xbtn" data-act="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span></div><div class="sbd">' + body + '</div></div></div>';
     cleanHints(host);
     host.querySelectorAll('.schips-wrap .schips').forEach(c => { const on = c.querySelector('.schip.on'); if (on) c.scrollLeft = Math.max(0, on.offsetLeft - c.offsetLeft); });
@@ -5790,6 +5823,15 @@ const E = (() => {
       case 'stand': S.standView = el.dataset.v; render(); break;
       case 'scope': S.statsScope = el.dataset.v; render(); break;
       case 'qstart': quickStart(); break;
+      case 'qnext': quickNext(QUICK ? QUICK.doc : (S.quickList || []).find(q => q.id === el.dataset.id)); break;
+      case 'qbo': {   // series length; the form keeps what's picked
+        S.qBo = +el.dataset.v || 1;
+        el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el));
+        const f = el.closest('.qform'), la = f && f.querySelectorAll('.qside > label'), sb = f && f.querySelector('[data-act="qstart"]');
+        if (la && la.length === 2) { la[0].textContent = S.qBo > 1 ? 'Away in game 1' : 'Away'; la[1].textContent = S.qBo > 1 ? 'Home in game 1' : 'Home'; }
+        if (sb) sb.textContent = S.qBo > 1 ? 'Start series' : 'Start exhibition';
+        break;
+      }
       case 'qrematch': quickRematch(QUICK ? QUICK.doc : (S.quickList || []).find(q => q.id === el.dataset.id)); break;
       case 'qmode': {   // switch modes in place, keeping what's picked
         S.qMode = el.dataset.v; try { localStorage.setItem(LSK + 'qmode', S.qMode); } catch (x) { /* */ }
@@ -5800,7 +5842,8 @@ const E = (() => {
       case 'qopen': { const doc = (S.quickList || []).find(q => q.id === el.dataset.id); if (doc) quickEnter(doc); break; }
       case 'qdel': {
         const doc = (S.quickList || []).find(q => q.id === el.dataset.id);
-        if (doc && confirm('Delete this exhibition?')) { S.quickList = S.quickList.filter(q => q !== doc); Store.del('quick/' + doc.id).catch(() => toast('Could not delete it online. Try again.')); render(); }
+        const gone = doc ? (doc.ser ? qSeries(doc.ser.id) : [doc]) : [];
+        if (doc && confirm(doc.ser ? 'Delete this series and all its games?' : 'Delete this exhibition?')) { S.quickList = S.quickList.filter(q => !gone.includes(q)); Promise.all(gone.map(q => Store.del('quick/' + q.id))).catch(() => toast('Could not delete it online. Try again.')); render(); }
         break;
       }
       case 'sort': { const v = el.dataset.v; if (S.statsSort === v) S.statsDir *= -1; else { S.statsSort = v; S.statsDir = (v === 'l' || v === 'oppg') ? 1 : -1; } render(); break; }
