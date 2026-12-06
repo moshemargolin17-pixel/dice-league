@@ -2173,7 +2173,7 @@ const E = (() => {
       if (dn) pl.name = 'Player ' + dn[1];
       if (cfg.mode === '2v2') {   // a team: captain first, then the teammate
         const m = Array.isArray(pl.members) ? pl.members : [];
-        pl.members = [0, 1].map(k => { const lvl = Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].lvl) || 3))); return { name: String((m[k] && m[k].name) || 'Player ' + (2 * i + k + 1)).slice(0, 28), lvl, dl: Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].dl) || lvl))) }; });
+        pl.members = [0, 1].map(k => { const lvl = Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].lvl) || 3))); return { name: String((m[k] && m[k].name) || 'Player ' + (2 * i + k + 1)).slice(0, 28), lvl, dl: Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].dl) || lvl))), ug: Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].ug) || 3))) }; });
       }
       pl.rating = Math.max(1, Math.min(10, Math.round(+pl.rating || 5)));
       // Keep the original rating for seasons played under the old rules.
@@ -2289,7 +2289,8 @@ const E = (() => {
      4 stars better (5 stars with 1 star): 6 every roll. Two players with the same offense split it evenly. The captain is only a title. */
   const is2 = () => !!(S.cfg && S.cfg.mode === '2v2');
   const betterNums = (d, last) => (d >= 4 ? 6 : d >= 2 ? (last ? 6 : 5) : (last ? 5 : 4));   // d: how many stars better, 1 or more
-  const d7 = key => { let h = L.hashStr(key); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return ((h >>> 0) % 7) + 1; };   // the same roll always lands the same way, and nobody sees it
+  const mix = key => { let h = L.hashStr(key); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return h >>> 0; };
+  const d7 = key => (mix(key) % 7) + 1;   // the same roll always lands the same way, and nobody sees it
   // who has the ball on roll i: 0 the captain, 1 the teammate
   // the margin before roll i (rolls not in yet count as the score now)
   const marginAt = (g, i) => { let a = 0, h = 0; (g.rolls || []).slice(0, i).forEach(r => { a += r[0]; h += r[1]; }); return Math.abs(a - h); };
@@ -2297,7 +2298,7 @@ const E = (() => {
   const clutchRoll = i => i >= 21;   // the last 3 rolls of the 4th quarter and all of overtime
   /* who gets the ball on roll i, given each member's points so far this game.
      Usage (Settings → Teams) can be set by hand: even, or one player 4/5/6 of 7 (+1 at crunch time, up to 6).
-     Auto: by skill as above; at crunch time the hot hand wins out and gets the crunch preference (5 of 7) even if he isn't the better player:
+     Auto: by skill as above, nudged by each player's usage rating (see below); at crunch time the hot hand wins out and gets the crunch preference (5 of 7) even if he isn't the better player:
      at the end of Q1-Q3, a player who outscored the other by 5+ in that quarter; late in the 4th and in overtime, by 10+ in the game.
      pts: [game points, quarter points] for the two members before roll i. */
   function pick(g, n, ru, i, sd, pp) {
@@ -2311,6 +2312,15 @@ const E = (() => {
       const d = Math.abs(m[0].lvl - m[1].lvl);
       if (d) { fav = m[0].lvl < m[1].lvl ? 0 : 1; num = betterNums(d, cr); }   // the better offensive player (a lower level is better)
       if (cr) { const [pts, need] = i < 18 ? [pp.q, 5] : [pp.g, 10], hot = pts[0] - pts[1] >= need ? 0 : pts[1] - pts[0] >= need ? 1 : null; if (hot != null && hot !== fav) { fav = hot; num = 5; } }
+      /* usage (1-5 stars): a small, steady lean toward whoever wants the ball more (a fifth of a number per star of difference),
+         and now and then a high-usage player takes over a quarter or an overtime: +1.5 numbers his way for that stretch
+         (4 stars: 1 period in 10, 5 stars: 1 in 5). Two takeovers at once cancel out. */
+      const even = fav == null, f = even ? 0 : fav, us = k => 6 - (m[k].ug || 3), per = i < 24 ? Math.floor(i / 6) : 4 + Math.floor((i - 24) / 3);
+      let nf = (even ? 3.5 : num) + 0.2 * (us(f) - us(1 - f));
+      [f, 1 - f].forEach((k, j) => { const u = us(k); if (u >= 4 && mix(n + '|' + g.id + '|' + per + '|' + sd + '|take' + k) % 100 < (u - 3) * 10) nf += j ? -1.5 : 1.5; });
+      nf = Math.max(1, Math.min(6, nf));
+      const x = d7(even ? key + '|even' : key), fl = Math.floor(nf);
+      return x <= fl || (x === 7 && (mix(key + '|part') % 1000) < 1000 * (nf - fl)) ? f : 1 - f;
     }
     if (fav == null) { const x = d7(key + '|even'); return x <= 3 ? 0 : x <= 6 ? 1 : d7(key + '|even2') & 1; }   // even
     return d7(key) <= num ? fav : 1 - fav;
@@ -4073,8 +4083,8 @@ const E = (() => {
         const pts = [0, 0], hi = [0, 0], cl = [0, 0]; let n = 0;
         list.forEach(({ g, d, n: sn }) => { const x = mateBox(g, sn, d.ru)[g.pa === id ? 'a' : 'h']; n++; [0, 1].forEach(k => { pts[k] += x[k].pts; cl[k] += x[k].cl; hi[k] = Math.max(hi[k], x[k].pts); }); });
         const tot = pts[0] + pts[1];
-        return '<h3 class="h3" style="margin:8px 0">' + title + ' <small class="muted">' + n + (n === 1 ? ' game' : ' games') + '</small></h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Offense</th><th>Defense</th><th>Points</th><th>Per game</th><th>Share</th><th>Clutch</th><th>High</th></tr>' +
-          pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + starText(m.dl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + cl[k] + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div>';
+        return '<h3 class="h3" style="margin:8px 0">' + title + ' <small class="muted">' + n + (n === 1 ? ' game' : ' games') + '</small></h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Offense</th><th>Defense</th><th>Usage</th><th>Points</th><th>Per game</th><th>Share</th><th>Clutch</th><th>High</th></tr>' +
+          pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + starText(m.dl) + '</td><td>' + starText(m.ug || 3) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + cl[k] + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div>';
       };
       const reg = mineAll.filter(x => x.g.type === 'reg'), post = mineAll.filter(x => x.g.type !== 'reg');
       return '<div class="panel"><div class="pmuted">Team defense ' + starText(teamDef(pl)) + '</div>' + table(reg, 'Players · Regular season') + (post.length ? table(post, 'Players · Playoffs') : '') + '</div>';
@@ -5578,12 +5588,12 @@ const E = (() => {
   // 2 vs 2: each team's name, short name, captain and teammate with their skill
   function teamsPanel2() {
     const c = S.cfg, sk = (id, v) => '<select id="' + id + '" aria-label="Skill in stars, 5 is best">' + SKILL_LEVELS.map(x => '<option value="' + x + '"' + (v === x ? ' selected' : '') + ' aria-label="' + starWord(x) + '">' + starText(x) + '</option>').join('') + '</select>';
-    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the better offensive player gets 4 of 7, 5 at crunch time (the last roll of Q1–Q3, the last 3 rolls of the 4th when it’s within 10, and all of overtime), more when they’re 2+ stars better; the same skill splits evenly. Auto lets the hot hand take crunch time: 5+ points ahead of his teammate in the quarter at the end of Q1–Q3, 10+ ahead in the game late in the 4th and in overtime. Or set the usage by hand. The captain is a title only. Offense is each player’s own; team defense is the two defense skills averaged.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Offense</th><th>Defense</th><th class="l">Teammate</th><th>Offense</th><th>Defense</th><th class="l">Usage</th><th class="l">This season</th><th></th></tr>' +
+    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the better offensive player gets 4 of 7, 5 at crunch time (the last roll of Q1–Q3, the last 3 rolls of the 4th when it’s within 10, and all of overtime), more when they’re 2+ stars better; the same skill splits evenly. Usage (each player): a high-usage player leans the die a little his way and sometimes takes over a quarter. Split: Auto blends skill, usage and the hot hand; Even or a fixed share ignores them. Auto lets the hot hand take crunch time: 5+ points ahead of his teammate in the quarter at the end of Q1–Q3, 10+ ahead in the game late in the 4th and in overtime. Or set the usage by hand. The captain is a title only. Offense is each player’s own; team defense is the two defense skills averaged.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Offense</th><th>Defense</th><th>Usage</th><th class="l">Teammate</th><th>Offense</th><th>Defense</th><th>Usage</th><th class="l">Split</th><th class="l">This season</th><th></th></tr>' +
       c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p), m = pl.members; return '<tr><td class="l">' + (p + 1) + '</td><td class="l"><input type="text" class="nm" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Team ' + (p + 1) + ' name"></td><td class="l"><input type="text" class="sh" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name"></td>' +
-        '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td>' + sk('pm0d' + p, m[0].dl) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td><td>' + sk('pm1d' + p, m[1].dl) + '</td><td class="l"><select id="puse' + p + '" aria-label="Usage">' + [['auto', 'Auto'], ['even', 'Even']].concat(...[0, 1].map(k => [4, 5, 6].map(x => ['p' + k + 'n' + x, m[k].name + ' ' + x + ' of 7']))).map(([v, l]) => '<option value="' + v + '"' + ((pl.use || 'auto') === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></td>' +
+        '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td>' + sk('pm0d' + p, m[0].dl) + '</td><td>' + sk('pm0u' + p, m[0].ug || 3) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td><td>' + sk('pm1d' + p, m[1].dl) + '</td><td>' + sk('pm1u' + p, m[1].ug || 3) + '</td><td class="l"><select id="puse' + p + '" aria-label="Split">' + [['auto', 'Auto'], ['even', 'Even']].concat(...[0, 1].map(k => [4, 5, 6].map(x => ['p' + k + 'n' + x, m[k].name + ' ' + x + ' of 7']))).map(([v, l]) => '<option value="' + v + '"' + ((pl.use || 'auto') === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></td>' +
         '<td class="l">' + (seat >= 0 ? (groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + '</td><td>' + (seat < 0 ? '<button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</td></tr>'; }).join('') + '</table></div><button type="submit" class="btn primary">Save teams</button></form>' +
       '<form class="form addplayer" data-form="addplayer"><h3 class="h3">Add a team</h3><div class="frow"><div class="field"><label for="addName">Team name</label><input type="text" id="addName" maxlength="28"></div><div class="field short"><label for="addShort">Short name</label><input type="text" id="addShort" maxlength="4" placeholder="Auto"></div></div>' +
-      '<div class="frow"><div class="field"><label for="addM0">Captain</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Offense</label>' + sk('addM0s', 3) + '</div><div class="field short"><label for="addM0d">Defense</label>' + sk('addM0d', 3) + '</div><div class="field"><label for="addM1">Teammate</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Offense</label>' + sk('addM1s', 3) + '</div><div class="field short"><label for="addM1d">Defense</label>' + sk('addM1d', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
+      '<div class="frow"><div class="field"><label for="addM0">Captain</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Offense</label>' + sk('addM0s', 3) + '</div><div class="field short"><label for="addM0d">Defense</label>' + sk('addM0d', 3) + '</div><div class="field short"><label for="addM0u">Usage</label>' + sk('addM0u', 3) + '</div><div class="field"><label for="addM1">Teammate</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Offense</label>' + sk('addM1s', 3) + '</div><div class="field short"><label for="addM1d">Defense</label>' + sk('addM1d', 3) + '</div><div class="field short"><label for="addM1u">Usage</label>' + sk('addM1u', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
   }
   // who plays this season: 30 seats, 5 to a division. Choosing someone already seated swaps the two.
   function identityRoster() { return Array.from({ length: L.N }, (_, i) => i); }
@@ -6411,7 +6421,7 @@ const E = (() => {
         if (short && short !== pl.short) { pl.short = short; delete pl.shortAuto; }
         else if (!short || (pl.shortAuto && pl.name !== oldName)) { pl.short = autoShort(pl.name, new Set(c.players.filter(o => o !== pl).map(o => o.short))); pl.shortAuto = true; }
         const sk = document.getElementById('psk' + p); if (sk) pl.skillLevel = Math.max(1, Math.min(5, parseInt(sk.value, 10) || 3));
-        if (pl.members) [0, 1].forEach(k => { const n = document.getElementById('pm' + k + 'n' + p), v = document.getElementById('pm' + k + 's' + p); if (n) pl.members[k].name = (n.value || '').trim().slice(0, 28) || pl.members[k].name; if (v) pl.members[k].lvl = Math.max(1, Math.min(5, parseInt(v.value, 10) || 3)); const dv = document.getElementById('pm' + k + 'd' + p); if (dv) pl.members[k].dl = Math.max(1, Math.min(5, parseInt(dv.value, 10) || 3)); });
+        if (pl.members) [0, 1].forEach(k => { const n = document.getElementById('pm' + k + 'n' + p), v = document.getElementById('pm' + k + 's' + p); if (n) pl.members[k].name = (n.value || '').trim().slice(0, 28) || pl.members[k].name; if (v) pl.members[k].lvl = Math.max(1, Math.min(5, parseInt(v.value, 10) || 3)); const dv = document.getElementById('pm' + k + 'd' + p); if (dv) pl.members[k].dl = Math.max(1, Math.min(5, parseInt(dv.value, 10) || 3)); const uv = document.getElementById('pm' + k + 'u' + p); if (uv) pl.members[k].ug = Math.max(1, Math.min(5, parseInt(uv.value, 10) || 3)); });
         const us = document.getElementById('puse' + p); if (us && pl.members) { if (us.value === 'auto') delete pl.use; else pl.use = us.value; }
       });
       if (D.ru.skillCalls) {
@@ -6433,7 +6443,7 @@ const E = (() => {
         const m0 = (document.getElementById('addM0').value || '').trim().slice(0, 28), m1 = (document.getElementById('addM1').value || '').trim().slice(0, 28);
         if (!m0 || !m1) { toast('Type the captain and the teammate.'); return; }
         const short2 = (document.getElementById('addShort').value || '').trim().slice(0, 4).toUpperCase();
-        const t2 = { name, members: [{ name: m0, lvl: +document.getElementById('addM0s').value || 3, dl: +document.getElementById('addM0d').value || 3 }, { name: m1, lvl: +document.getElementById('addM1s').value || 3, dl: +document.getElementById('addM1d').value || 3 }] };
+        const t2 = { name, members: [{ name: m0, lvl: +document.getElementById('addM0s').value || 3, dl: +document.getElementById('addM0d').value || 3, ug: +document.getElementById('addM0u').value || 3 }, { name: m1, lvl: +document.getElementById('addM1s').value || 3, dl: +document.getElementById('addM1d').value || 3, ug: +document.getElementById('addM1u').value || 3 }] };
         if (short2) t2.short = short2;
         const tf2 = document.querySelector('form[data-form=teams]'); if (tf2) tf2.requestSubmit();
         c.players.push(t2); normPlayers(c); saveCfg(); render();
