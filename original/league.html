@@ -2346,8 +2346,8 @@ const E = (() => {
   }
   /* 2 vs 2 advantages. Offense is each player's own; defense is the team's: the two defense skills averaged (in stars, rounded).
      Each player's offense against the other team's defense gives calls like 1 vs 1: the shooter's offense calls if he's better,
-     the defense's calls on him if the defense is better. Home calls are shared. A call is for one player; if the hidden die gives
-     that roll to his teammate, the call is wasted. Pools: o0/o1 offense for our captain/teammate, d0/d1 defense on theirs, x home. */
+     the defense's calls on him if the defense is better. Home calls are shared. A call is for one player and only counts on a roll
+     he shoots; if the hidden die gives that roll to his teammate, the call comes back. A player keeps all his calls however few shots he gets. Pools: o0/o1 offense for our captain/teammate, d0/d1 defense on theirs, x home. */
   const two = () => is2() && !QUICK;
   const teamDef = tm => 6 - Math.round(((6 - tm.members[0].dl) + (6 - tm.members[1].dl)) / 2);   // a skill level, 1 is best
   const otherSd = sd => (sd === 'a' ? 'h' : 'a');
@@ -2367,14 +2367,15 @@ const E = (() => {
   const callPool = c => (c.k === 'x' ? 'x' : c.t + c.p);
   // does this call count on its roll? (its player has the ball)
   const live2 = (g, c, n, ru) => c.p == null || shooterOf(g, n, ru, c.r, c.t === 'o' ? c.s : otherSd(c.s)) === c.p;
-  // calls left: every call made is spent, whether or not its player got the ball
-  function left2(g, al, calls, side) {
-    const A = al[side] || {}, lf = { o0: A.o0 || 0, o1: A.o1 || 0, d0: A.d0 || 0, d1: A.d1 || 0, x: A.x || 0 };
-    (calls || []).forEach(c => { if (c.s === side) lf[callPool(c)]--; });
+  // calls left: a call on a roll already played whose player didn't have the ball comes back
+  function left2(g, al, calls, side, played) {
+    const A = al[side] || {}, lf = { o0: A.o0 || 0, o1: A.o1 || 0, d0: A.d0 || 0, d1: A.d1 || 0, x: A.x || 0 }, pl = played == null ? (g.rolls || []).length : played;
+    (calls || []).forEach(c => { if (c.s === side && !(c.r < pl && !live2(g, c, D.season.n, D.ru))) lf[callPool(c)]--; });
     return lf;
   }
-  // automatic calls: each player has hidden hot spells (a rhythm by quarter, like 1 vs 1); calls follow them without knowing who
-  // will shoot, so some are wasted. Defense on a player follows the defending team's rhythm. Leftovers go in overtime.
+  // automatic calls: each player has hidden hot spells (a rhythm by quarter, like 1 vs 1) that set when his calls come, but a call
+  // only goes on a roll its player shoots, paced by his expected shots, so none are wasted. Defense on a player follows the
+  // defending team's rhythm. Leftovers go in overtime.
   const rh2 = (key) => E.initRhythm(L.hashStr((S.cfg.seed || 'league') + ':2v2:' + key));
   function auto2(g, len, rolls, calls, al, n, ru) {
     const out = [], all = (calls || []).slice();
@@ -2387,13 +2388,15 @@ const E = (() => {
       const targets = len >= 24 ? [len] : len === 0 && E.openCalls(ru) ? [0, 1, 2, 3] : [len + ru.lead];
       targets.forEach(r => {
         if (len < 24 && r > 23) return;
-        const lf = left2(g, al, all, side), slots = Math.max(1, 24 - r), q = Math.min(3, Math.floor(r / 6));
+        const lf = left2(g, al, all, side, len), q = Math.min(3, Math.floor(r / 6));
+        const shooter = sd => shooterOf(g, n, ru, r, sd), share = (t2, k) => { const mm = t2.members, d = Math.abs(mm[0].lvl - mm[1].lvl); if (!d) return 0.5; const b = betterNums(d, false) / 7; return (mm[0].lvl < mm[1].lvl) === (k === 0) ? b : 1 - b; };
+        const slotsFor = (t2, k) => r >= 24 ? 1 : Math.max(1, Math.ceil((24 - r) * share(t2, k)));   // his shots still to come, about
         const heat = rh => { const mean = rh.q.reduce((x, y) => x + y, 0) / 4; let W = rh.q[q] / mean; if (diff <= -6) W *= rh.tr; else if (diff >= 6) W *= rh.ld; if (r >= 18 && Math.abs(diff) <= 6) W *= 1.25; return W; };
         const want = [];   // [type, kind, pool, player, weight]
-        [0, 1].forEach(k => { if (lf['o' + k] > 0) want.push(['o', 'm', 'o' + k, k, heat(rh2(me + ':' + tm.members[k].name))]); });
-        [0, 1].forEach(k => { if (lf['d' + k] > 0) want.push(['d', 'm', 'd' + k, k, heat(rh2(me + ':def'))]); });
+        [0, 1].forEach(k => { if (lf['o' + k] > 0 && shooter(side) === k) want.push(['o', 'm', 'o' + k, k, heat(rh2(me + ':' + tm.members[k].name)), slotsFor(tm, k)]); });
+        [0, 1].forEach(k => { if (lf['d' + k] > 0 && shooter(otherSd(side)) === k) want.push(['d', 'm', 'd' + k, k, heat(rh2(me + ':def')), slotsFor(ot, k)]); });
         // offense calls for the hotter player first; one offense and one defense call per roll
-        want.sort((x, y) => y[4] - x[4]).forEach(([t, k, pool, pp, W], i) => {
+        want.sort((x, y) => y[4] - x[4]).forEach(([t, k, pool, pp, W, slots], i) => {
           if (E.taken(all, side, t, r) || lf[pool] <= 0) return;
           const u = (L.hashStr(g.id + ':2:' + len + ':' + r + ':' + side + ':' + pool) % 100000) / 100000;
           if (r >= 24 || lf[pool] >= slots || u < Math.min(0.95, (lf[pool] / slots) * W)) { const c = { s: side, t, r, m: len, src: 'a', k, p: pp }; all.push(c); out.push(c); lf[pool]--; }
@@ -2401,7 +2404,7 @@ const E = (() => {
         if (lf.x > 0) {
           let t = diff < 0 ? 'o' : 'd'; if (E.taken(all, side, t, r)) t = t === 'o' ? 'd' : 'o';
           if (!E.taken(all, side, t, r)) {
-            const pp = t === 'o' ? (heat(rh2(me + ':' + tm.members[0].name)) >= heat(rh2(me + ':' + tm.members[1].name)) ? 0 : 1) : (L.hashStr(g.id + ':x:' + r + side) % 7 < 4 ? 0 : 1);
+            const pp = shooter(t === 'o' ? side : otherSd(side)), slots = Math.max(1, 24 - r);   // the home call goes to whoever has the ball
             const u = (L.hashStr(g.id + ':2x:' + len + ':' + r + ':' + side) % 100000) / 100000;
             if (r >= 24 || lf.x >= slots || u < Math.min(0.95, lf.x / slots)) { const c = { s: side, t, r, m: len, src: 'a', k: 'x', p: pp }; all.push(c); out.push(c); }
           }
@@ -2410,7 +2413,7 @@ const E = (() => {
     });
     return out;
   }
-  // a call shows on its roll only if its player has the ball
+  // a call shows on its roll only if its player has the ball (otherwise it comes back)
   const callShows = (g, c) => !two() || c.p == null || live2(g, c, D.season.n, D.ru);
   const mateLine = (g, sd) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = mateSplit(g, D.season.n, D.ru)[sd]; return tm && tm.members ? '<div class="mates">' + tm.members.map((m, k) => esc(m.name) + (k ? '' : ' <small>C</small>') + ' <b class="num">' + x[k] + '</b>').join(' · ') + '</div>' : ''; };
   const shotBy = (g, i, sd) => { if (!two()) return ''; const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph]; return tm && tm.members ? ' <small class="muted">' + esc(tm.members[shooterOf(g, D.season.n, D.ru, i, sd)].name) + '</small>' : ''; };
@@ -5679,7 +5682,7 @@ const E = (() => {
     let out = '';
     // 1) what this roll needs (advantage re-rolls)
     const now0 = ru.adv ? g.calls.filter(c => c.r === st.n) : [], now = now0.filter(c => callShows(g, c)), back = now0.filter(c => !callShows(g, c));
-    if (back.length) out += '<div class="note">' + back.map(c => (c.t === 'o' ? callText(g, c).who + '’s offense call is wasted: ' + esc((((S.cfg.players[c.s === 'a' ? g.pa : g.ph] || {}).members || [])[1 - c.p] || {}).name || 'his teammate') + ' has the ball.' : callText(g, c).who + ': wasted, he doesn’t have the ball.')).join(' ') + '</div>';
+    if (back.length) out += '<div class="note">' + back.map(c => (c.t === 'o' ? callText(g, c).who + '’s offense call comes back: ' + esc((((S.cfg.players[c.s === 'a' ? g.pa : g.ph] || {}).members || [])[1 - c.p] || {}).name || 'his teammate') + ' has the ball.' : callText(g, c).who + ': comes back, he doesn’t have the ball.')).join(' ') + '</div>';
     if (now.length) out += '<div class="callnow">' + now.map(c => { const t = callText(g, c); return '<div><b>Advantage roll</b> · ' + t.who + ' (' + t.tag + '): ' + t.how + '.</div>'; }).join('') + '<small>' + (now.length > 1 ? 'Offense re-roll first, then defense. ' : '') + 'Enter the numbers that count.</small></div>';
     // 2) dice pad
     const faces = ru.faces || Array.from({ length: 13 }, (_, i) => i);
