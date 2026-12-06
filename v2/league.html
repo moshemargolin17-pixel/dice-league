@@ -650,7 +650,13 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .qgame.on{outline:2px solid var(--accent)}
 .qbos{flex-wrap:wrap}
 .qform input[type=text]{width:100%}
-.cupadd{display:flex;gap:8px;flex-wrap:wrap}.cupadd select,.cupadd input{flex:1 1 140px;min-width:0}
+.cupadd{display:flex;gap:8px;flex-wrap:wrap}
+.cupform{display:flex;flex-direction:column;gap:14px}.cupform .qmodes{margin:0;align-self:flex-start}.cupform .btn.big{margin:4px 0 0}
+.cupform .cupps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.cupform .cupp{justify-content:space-between;padding:6px 6px 6px 12px;min-height:44px}.cupform .cupp>span{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cupform .cupp select{width:9.5em}
+.cupopt{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.seg.cuptabs,.seg.qbos{flex-wrap:wrap;overflow:visible}
+@media (max-width:560px){.cupadd>select,.cupadd>input{flex:1 1 100%}.cupadd>.btn{flex:1 1 100%}}.cupadd select,.cupadd input{flex:1 1 140px;min-width:0}
 .cupps{display:flex;flex-wrap:wrap;gap:6px}
 .cupp{display:flex;align-items:center;gap:6px;background:var(--panel-2);border-radius:calc(var(--radius) - 2px);padding:4px 4px 4px 10px}
 .cupp .xbtn{width:28px;height:28px;font-size:18px}
@@ -4860,7 +4866,6 @@ const E = (() => {
     const cur = L.normShape(S.season.shape), next = S.cfg.shape ? L.normShape(S.cfg.shape) : null;
     const opt = (v, label, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + label + '</option>';
     const cs = dr.n / Math.max(1, dr.c);
-    L.use(sh); const poText = playoffText(); L.use(S.season.shape);
     return '<div class="panel"><form class="form" data-form="leaguesetup"><h3 class="h3">League setup</h3>' +
       '<div class="note">This season: <b>' + shapeSummary(cur) + '</b>' +
       (next && !now && JSON.stringify(next) !== JSON.stringify(cur) ? '<br>Next season: <b>' + shapeSummary(next) + '</b>' : '') + '</div>' +
@@ -4872,7 +4877,6 @@ const E = (() => {
         '<div class="field"><label for="lsPo">Playoffs</label><select id="lsPo">' + (SETUP_PLAYOFFS[cs] || [4]).map(k => opt(k, 'Top ' + k, k === dr.spots && !dr.perDiv)).join('') + (dr.d === 2 && cs === 10 ? opt('d3', 'Top 3 in each division', !!dr.perDiv) : '') + '</select></div>' +
       '</div>' +
       (cs === 15 && dr.spots === 8 ? '<label class="lscheck"><input type="checkbox" id="lsPi"' + (dr.playIn ? ' checked' : '') + '> Play-in for seeds 7 to 10</label>' : '') +
-      '<div class="note">' + poText + '</div>' +
       '<div><button type="submit" class="btn primary">' + (now ? 'Save and make a new schedule' : 'Save for next season') + '</button></div>' +
       '<div class="note">' + (now ? 'No games have been logged this season, so saving rebuilds this season with the new setup and a new schedule.' : 'This season keeps its setup. The new setup starts with the next season.') + '</div>' +
       '</form></div>';
@@ -5289,8 +5293,8 @@ const E = (() => {
         '<small class="muted">' + (doc.season.rules && doc.season.rules.adv ? 'Advantages · ' : '') + (st.final ? 'Final' : started ? esc(st.label || 'In progress') : 'Not started') + ' · ' + new Date(doc.created).toLocaleDateString() + '</small></button>' +
         (st.final ? '<button type="button" class="btn sm" data-act="qrematch" data-id="' + esc(doc.id) + '">Rematch</button>' : '') +
         '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this exhibition">Delete</button></div>'; };
-    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Exhibition</h2></div>' +
-      '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '">' + (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '<div class="seg qbos">' + [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']].map(([k, l]) => '<button type="button" class="' + (bo === k ? 'on' : '') + '" data-act="qbo" data-v="' + k + '">' + l + '</button>').join('') + '</div>' + '<div class="qsides">' + side('a', bo > 1 ? 'Away in game 1' : 'Away') + side('h', bo > 1 ? 'Home in game 1' : 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">' + (bo > 1 ? 'Start series' : 'Start exhibition') + '</button><p class="pmuted" style="margin:0">Doesn’t count in the league.</p></div>' +
+    return '<div class="stack" style="gap:16px">' +
+      '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '">' + (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '<div class="seg qbos">' + [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']].map(([k, l]) => '<button type="button" class="' + (bo === k ? 'on' : '') + '" data-act="qbo" data-v="' + k + '">' + l + '</button>').join('') + '</div>' + '<div class="qsides">' + side('a', bo > 1 ? 'Away in game 1' : 'Away') + side('h', bo > 1 ? 'Home in game 1' : 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">' + (bo > 1 ? 'Start series' : 'Start exhibition') + '</button></div>' +
       (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Exhibitions</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
   }
   const quickKey = x => (x.id != null ? 'p' + x.id : x.name.toLowerCase());
@@ -5499,19 +5503,19 @@ const E = (() => {
       (saved.length ? '<optgroup label="Saved names">' + saved.map((x, i) => '<option value="n' + i + '">' + esc(x) + '</option>').join('') + '</optgroup>' : '');
     const skSel = (i, v) => (adv ? '<select class="qsk cupsk" data-i="' + i + '" aria-label="Skill"><option value="">Skill…</option>' + SKILL_LEVELS.map(l => '<option value="' + l + '"' + (+v === l ? ' selected' : '') + '>' + starText(l) + '</option>').join('') + '</select>' : '');
     const seg = (act, cur, xs) => '<div class="seg qbos">' + xs.map(([k, l]) => '<button type="button" class="' + (cur === k ? 'on' : '') + '" data-act="' + act + '" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
-    const form = '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '"><h3 class="h3">New tournament</h3>' +
+    const form = '<div class="panel qform cupform' + (mode === 'plain' ? ' plain' : '') + '"><h3 class="h3">New tournament</h3>' +
       '<input type="text" id="cupName" maxlength="40" autocomplete="off" placeholder="Name (optional)" value="' + esc(cf.name) + '">' +
       (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') +
       '<div class="cupadd"><select id="qc" aria-label="Add a player">' + opts + '</select><input type="text" id="qcNew" maxlength="24" autocomplete="off" placeholder="Or type a new name"><button type="button" class="btn" data-act="cupadd">Add</button></div>' +
       (n ? '<div class="cupps">' + cf.ps.map((x, i) => '<div class="cupp"><span>' + esc(x.name) + '</span>' + skSel(i, x.skill) + '<button type="button" class="xbtn" data-act="cuprm" data-i="' + i + '" aria-label="Remove ' + esc(x.name) + '">×</button></div>').join('') + '</div>' : '') +
       '<p class="pmuted" style="margin:0">' + (![4, 8, 16, 32, 64].includes(n) ? (n ? n + ' player' + (n === 1 ? '' : 's') + ' · ' : '') + 'A tournament needs 4, 8, 16, 32 or 64 players.' : n + ' players' + (cf.rr ? ' · ' + (n * (n - 1) / 2) + ' round-robin games' : '')) + '</p>' +
-      '<div><small class="muted">Round robin</small>' + seg('cuprr', cf.rr ? 1 : 0, [[1, 'Round robin, then bracket'], [0, 'Bracket only']]) + '</div>' +
-      '<div><small class="muted">Bracket games</small>' + seg('cupbo', cf.bo, [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']]) + '</div>' +
-      '<button type="button" class="btn primary big" data-act="cupstart">Start tournament</button><p class="pmuted" style="margin:0">' + (cf.rr ? 'Everyone plays everyone once, then everyone goes into a knockout bracket seeded by record. Ties: head-to-head, then point differential.' : 'Everyone goes into a knockout bracket with random seeds, which you can change before the first game.') + ' Doesn’t count in the league.</p></div>';
+      '<div class="cupopt"><small class="muted">Round robin</small>' + seg('cuprr', cf.rr ? 1 : 0, [[1, 'Round robin, then bracket'], [0, 'Bracket only']]) + '</div>' +
+      '<div class="cupopt"><small class="muted">Bracket games</small>' + seg('cupbo', cf.bo, [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']]) + '</div>' +
+      '<button type="button" class="btn primary big" data-act="cupstart">Start tournament</button><p class="pmuted" style="margin:0">' + (cf.rr ? 'Everyone plays everyone once, then everyone goes into a knockout bracket seeded by record. Ties: head-to-head, then point differential.' : 'Everyone goes into a knockout bracket with random seeds, which you can change before the first game.') + '</p></div>';
     const list = (S.cupList || []).slice().sort((a, b) => b.created - a.created);
     const row = t => { const c = cupState(t), status = c.champ != null ? '🏆 ' + esc(t.names[c.champ]) : c.seeds ? 'Bracket' : 'Round robin · ' + c.tb.done + ' of ' + c.tb.total + ' games';
       return '<div class="qrow"><button type="button" class="qgame cuprow" data-act="cupopen" data-id="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><small class="muted">' + t.names.length + ' players · ' + status + ' · ' + new Date(t.created).toLocaleDateString() + '</small></button></div>'; };
-    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Tournament</h2></div>' + form +
+    return '<div class="stack" style="gap:16px">' + form +
       (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Tournaments</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
   }
   function viewCupOne(t) {
@@ -5559,7 +5563,7 @@ const E = (() => {
       : tab === 'gm' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Games</h3>' + (hist ? '<div class="qlist">' + hist + '</div>' : '<p class="pmuted" style="margin:0">No finished games yet.</p>') + '</div>'
       : (!t.rr.length && !t.seeds ? seedp : '') + brp;
     return '<div class="stack" style="gap:16px"><div class="shead"><button type="button" class="btn sm" data-act="cupback">‹ Tournaments</button></div>' +
-      '<div><h2 class="h2">' + esc(t.name) + '</h2><small class="muted">' + t.names.length + ' players' + (t.rules && t.rules.adv ? ' · Advantages' : '') + (t.rr.length ? ' · round robin, then bracket' : ' · bracket only') + ' · doesn’t count in the league</small></div>' +
+      '<div><h2 class="h2">' + esc(t.name) + '</h2><small class="muted">' + t.names.length + ' players' + (t.rules && t.rules.adv ? ' · Advantages' : '') + (t.rr.length ? ' · round robin, then bracket' : ' · bracket only') + '</small></div>' +
       (c.champ != null ? '<div class="panel cupchamp">🏆 ' + N(c.champ) + ' wins the tournament</div>' : '') +
       '<div class="seg cuptabs">' + tabs.map(([k, l]) => '<button type="button" class="' + (tab === k ? 'on' : '') + '" data-act="cuptab" data-v="' + k + '">' + l + '</button>').join('') + '</div>' + pane +
       '<div><button type="button" class="btn sm" data-act="cupdel" data-id="' + esc(t.id) + '">Delete tournament</button></div></div>';
@@ -5632,14 +5636,13 @@ const E = (() => {
       '<div class="kv">' + kv('Last backup', lb ? 'S' + lb.season + ' · Day ' + lb.day : 'Never') + kv('Days since', c.sinceBackup || 0) + '</div>' +
       '<div class="frow"><button type="button" class="btn primary" data-act="backup">Backup league</button><button type="button" class="btn" data-act="restorepick">Restore from backup</button>' +
       (S.restore ? '<button type="button" class="btn danger" data-act="restore">' + (S.confirm === 'restore' ? 'Tap again to replace this league' : 'Load ' + esc(S.restore.name) + ' (S' + S.restore.data.cfg.currentSeason + ')') + '</button><button type="button" class="btn" data-act="restorecancel">Cancel</button>' : '') +
-      '<input type="file" id="restoreFile" accept=".json,application/json" hidden></div>' +
-      '<div class="note">Backup downloads one small file with every season, game and setting. Restore replaces everything here with that file. To move the league to another computer, back up here and restore there.</div></div></div>';
+      '<input type="file" id="restoreFile" accept=".json,application/json" hidden></div></div></div>';
     const dsel = (sd, i) => { const [n, c] = diceOf(sd)[i], lab = (sd === 'a' ? 'Away' : 'Home') + ' die ' + (i + 1); return '<input type="color" id="dk' + sd + i + '" value="' + c + '" aria-label="' + lab + ' color"><input type="text" id="dc' + sd + i + '" value="' + esc(n) + '" maxlength="20" aria-label="' + lab + ' name">'; };
     out += '<div class="panel"><form class="form" data-form="dice"><h3 class="h3">Dice colors</h3><div class="dicecols">' +
       ['a', 'h'].map(sd => '<div class="dlab"><b>' + (sd === 'a' ? 'Away' : 'Home') + '</b></div>' + [0, 1, 2, 3].map(i => '<div class="dc">' + dsel(sd, i) + '</div>').join('')).join('') +
       '</div><div class="note">Die 1 to die 4 for each side. Type a color’s name (like navy or hot pink) and the swatch follows, or tap the swatch to pick any color; the game asks for each die by the name you type.</div><div class="frow"><button type="submit" class="btn primary">Save colors</button><button type="button" class="btn" data-act="dicedefault">Default colors</button></div></form></div>';
     out += '<div class="panel"><div class="form"><h3 class="h3">Reset</h3>' +
-      '<div class="frow"><button type="button" class="btn danger" data-act="resetseason">' + (S.confirm === 'resetseason' ? 'Tap again to restart Season ' + S.season.n : 'Restart season') + '</button><button type="button" class="btn danger" data-act="reset">' + (S.confirm === 'reset' ? 'Tap again to erase everything' : 'Reset league') + '</button></div><div class="note">Restart season erases the games of Season ' + S.season.n + ' and starts it again from Day 1 with the same schedule; players, settings and earlier seasons stay. Reset league erases all seasons, games and settings and starts a fresh Season 1.</div></div></div>';
+      '<div class="frow"><button type="button" class="btn danger" data-act="resetseason">' + (S.confirm === 'resetseason' ? 'Tap again to restart Season ' + S.season.n : 'Restart season') + '</button><button type="button" class="btn danger" data-act="reset">' + (S.confirm === 'reset' ? 'Tap again to erase everything' : 'Reset league') + '</button></div></div></div>';
     return '<div class="stack" style="gap:16px">' + out + '</div>';
   }
   // who plays this season: 30 seats, 5 to a division. Choosing someone already seated swaps the two.
@@ -6846,7 +6849,7 @@ const E = (() => {
       }
     } finally { D = keepD; L.use(S.season && S.season.shape); }
     const free = S.view === 'quick' || S.view === 'cup';   // exhibitions and tournaments: separate from the league
-    app.innerHTML = '<header class="top"><div class="wrap"><a class="brand brand-home" href="index.html" title="Back to modes">' + brandMark() + '<div><h1>' + (free ? (S.view === 'cup' ? 'Tournament' : 'Exhibition') : esc(S.cfg.leagueName)) + '</h1><div class="sub">' + (free ? 'Not part of any league · Back to modes' : 'Season ' + S.season.n + ' · ' + esc(currentRoundLabel())) + '</div></div></a>' +
+    app.innerHTML = '<header class="top"><div class="wrap"><a class="brand brand-home" href="index.html" title="Back to modes">' + brandMark() + '<div><h1>' + (free ? (S.view === 'cup' ? 'Tournament' : 'Exhibition') : esc(S.cfg.leagueName)) + '</h1>' + (free ? '' : '<div class="sub">Season ' + S.season.n + ' · ' + esc(currentRoundLabel()) + '</div>') + '</div></a>' +
       (free ? '' : '<nav class="tabs" aria-label="Pages">' + tabs.map(([k, l]) => '<button type="button" class="tab' + (S.view === k ? ' on' : '') + '" data-act="nav" data-v="' + k + '"' + (S.view === k ? ' aria-current="page"' : '') + '>' + l + '</button>').join('') + '</nav>') + '</div></header>' +
       '<main><div class="wrap">' + (Store.mode === 'demo' ? '<div class="banner demo">Preview league: ' + esc(window.__DL_DEMO_LABEL__ || 'simulated') + '. Look around and log rolls; nothing here saves, and your real league isn’t touched.</div>' : '') + main + '</div></main>' + (S.view === 'home' ? dayBar() : '');
     cleanHints(app);
