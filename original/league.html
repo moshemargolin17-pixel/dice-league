@@ -2284,11 +2284,11 @@ const E = (() => {
   const nm = id => (S.cfg.players[id] && S.cfg.players[id].name) || 'Player ' + (id + 1);
   const snm = id => (S.cfg.players[id] && S.cfg.players[id].short) || 'P' + (id + 1);
   /* ---------- 2 vs 2: before each roll a hidden 7-sided die picks which teammate the roll's points go to ----------
-     The captain gets 4 of the 7 numbers, 5 when it's crunch time: the last roll of Q1-Q3, and the last 3 rolls of the 4th quarter
-     when the game is within 10 points before the roll (a blowout gets no boost), and every overtime roll. A captain 2 or 3 stars better gets 5 (6 on the last roll);
-     4 stars better (5 stars with 1 star) gets 6 every roll. A teammate better than the captain doesn't change the default. */
+     The better offensive player gets 4 of the 7 numbers, 5 when it's crunch time: the last roll of Q1-Q3, the last 3 rolls of the 4th quarter
+     when the game is within 10 points before the roll (a blowout gets no boost), and every overtime roll. 2 or 3 stars better: 5 (6 at crunch time);
+     4 stars better (5 stars with 1 star): 6 every roll. Two players with the same offense split it evenly. The captain is only a title. */
   const is2 = () => !!(S.cfg && S.cfg.mode === '2v2');
-  const capNums = (team, last) => { const m = team.members, d = m[1].lvl - m[0].lvl; return d >= 4 ? 6 : d >= 2 ? (last ? 6 : 5) : (last ? 5 : 4); };
+  const betterNums = (d, last) => (d >= 4 ? 6 : d >= 2 ? (last ? 6 : 5) : (last ? 5 : 4));   // d: how many stars better, 1 or more
   const d7 = key => { let h = L.hashStr(key); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return ((h >>> 0) % 7) + 1; };   // the same roll always lands the same way, and nobody sees it
   // who has the ball on roll i: 0 the captain, 1 the teammate
   // the margin before roll i (rolls not in yet count as the score now)
@@ -2298,7 +2298,10 @@ const E = (() => {
   function shooterOf(g, n, ru, i, sd) {
     const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph];
     if (!tm || !tm.members) return 0;
-    return d7(n + '|' + g.id + '|' + i + '|' + sd) <= capNums(tm, crunch(g, ru, i)) ? 0 : 1;
+    const m = tm.members, key = n + '|' + g.id + '|' + i + '|' + sd;
+    if (m[0].lvl === m[1].lvl) return d7(key + '|even') <= 3 ? 0 : (d7(key + '|even') <= 6 ? 1 : (d7(key + '|even2') & 1));   // same skill: even
+    const b = m[0].lvl < m[1].lvl ? 0 : 1;   // the better offensive player (a lower level is better)
+    return d7(key) <= betterNums(Math.abs(m[0].lvl - m[1].lvl), crunch(g, ru, i)) ? b : 1 - b;
   }
   // points each member scored in a game: { a: [captain, teammate], h: [...] }
   function mateSplit(g, n, ru) { const b = mateBox(g, n, ru); return { a: b.a.map(x => x.pts), h: b.h.map(x => x.pts) }; }
@@ -5545,7 +5548,7 @@ const E = (() => {
   // 2 vs 2: each team's name, short name, captain and teammate with their skill
   function teamsPanel2() {
     const c = S.cfg, sk = (id, v) => '<select id="' + id + '" aria-label="Skill in stars, 5 is best">' + SKILL_LEVELS.map(x => '<option value="' + x + '"' + (v === x ? ' selected' : '') + ' aria-label="' + starWord(x) + '">' + starText(x) + '</option>').join('') + '</select>';
-    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the captain gets 4 of 7, 5 at crunch time (the last roll of Q1–Q3, the last 3 rolls of the 4th when it’s within 10, and all of overtime), more when they’re 2+ stars better. Offense is each player’s own; team defense is the two defense skills averaged.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Offense</th><th>Defense</th><th class="l">Teammate</th><th>Offense</th><th>Defense</th><th class="l">This season</th><th></th></tr>' +
+    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the better offensive player gets 4 of 7, 5 at crunch time (the last roll of Q1–Q3, the last 3 rolls of the 4th when it’s within 10, and all of overtime), more when they’re 2+ stars better; the same skill splits evenly. The captain is a title only. Offense is each player’s own; team defense is the two defense skills averaged.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Offense</th><th>Defense</th><th class="l">Teammate</th><th>Offense</th><th>Defense</th><th class="l">This season</th><th></th></tr>' +
       c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p), m = pl.members; return '<tr><td class="l">' + (p + 1) + '</td><td class="l"><input type="text" class="nm" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Team ' + (p + 1) + ' name"></td><td class="l"><input type="text" class="sh" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name"></td>' +
         '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td>' + sk('pm0d' + p, m[0].dl) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td><td>' + sk('pm1d' + p, m[1].dl) + '</td>' +
         '<td class="l">' + (seat >= 0 ? (groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + '</td><td>' + (seat < 0 ? '<button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</td></tr>'; }).join('') + '</table></div><button type="submit" class="btn primary">Save teams</button></form>' +
