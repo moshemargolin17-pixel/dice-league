@@ -3945,11 +3945,15 @@ const E = (() => {
     const last10 = res.slice(-10), gp = w + l, avgTxt = (v, n) => (n ? (v / n).toFixed(1) : '—');
     const matesPanel = (() => {
       if (!is2() || !pl.members) return '';
-      const pts = [0, 0], hi = [0, 0]; let n = 0;
-      mineAll.forEach(({ g, d, n: sn }) => { const x = mateSplit(g, sn, d.ru)[g.pa === id ? 'a' : 'h']; n++; [0, 1].forEach(k => { pts[k] += x[k]; hi[k] = Math.max(hi[k], x[k]); }); });
-      const tot = pts[0] + pts[1];
-      return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Players</h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Skill</th><th>Points</th><th>Per game</th><th>Share</th><th>High</th></tr>' +
-        pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div></div>';
+      const table = (list, title) => {
+        const pts = [0, 0], hi = [0, 0]; let n = 0;
+        list.forEach(({ g, d, n: sn }) => { const x = mateSplit(g, sn, d.ru)[g.pa === id ? 'a' : 'h']; n++; [0, 1].forEach(k => { pts[k] += x[k]; hi[k] = Math.max(hi[k], x[k]); }); });
+        const tot = pts[0] + pts[1];
+        return '<h3 class="h3" style="margin:8px 0">' + title + ' <small class="muted">' + n + (n === 1 ? ' game' : ' games') + '</small></h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Skill</th><th>Points</th><th>Per game</th><th>Share</th><th>High</th></tr>' +
+          pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div>';
+      };
+      const reg = mineAll.filter(x => x.g.type === 'reg'), post = mineAll.filter(x => x.g.type !== 'reg');
+      return '<div class="panel">' + table(reg, 'Players · Regular season') + (post.length ? table(post, 'Players · Playoffs') : '') + '</div>';
     })();
     const signed = (v, n) => { if (!n) return '—'; const x = v / n; return '<span class="' + (x > 0 ? 'pos' : x < 0 ? 'neg' : '') + '">' + (x > 0 ? '+' : '') + x.toFixed(1) + '</span>'; };
     let out = head;
@@ -5436,12 +5440,16 @@ const E = (() => {
     const rows = [];
     D.rows.forEach((r, seat) => { const id = pid(seat), tm = S.cfg.players[id]; if (!tm || !tm.members) return; tm.members.forEach((m, k) => rows.push({ id, k, m, seat, gp: 0, pts: 0, hi: 0 })); });
     const at = (id, k) => rows.find(x => x.id === id && x.k === k);
-    D.games.forEach(g => { if (!g.st.final || g.type !== 'reg') return; const x = mateSplit(g, D.season.n, D.ru); [['a', g.pa], ['h', g.ph]].forEach(([sd, id]) => [0, 1].forEach(k => { const r = at(id, k); if (r) { r.gp++; r.pts += x[sd][k]; r.hi = Math.max(r.hi, x[sd][k]); } })); });
+    const ph = S.mPh === 'post' ? 'post' : 'reg';
+    D.games.forEach(g => { if (!g.st.final || (g.type === 'reg') !== (ph === 'reg')) return; const x = mateSplit(g, D.season.n, D.ru); [['a', g.pa], ['h', g.ph]].forEach(([sd, id]) => [0, 1].forEach(k => { const r = at(id, k); if (r) { r.gp++; r.pts += x[sd][k]; r.hi = Math.max(r.hi, x[sd][k]); } })); });
     const sortK = S.mSort || 'ppg', val = r => (sortK === 'pts' ? r.pts : sortK === 'hi' ? r.hi : r.gp ? r.pts / r.gp : -1);
     rows.sort((a, b) => val(b) - val(a) || a.m.name.localeCompare(b.m.name));
     const th = (k, l) => '<th class="sort' + (sortK === k ? ' on' : '') + '" data-act="msort" data-v="' + k + '">' + l + '</th>';
-    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Players</h2>' + seasonPicker() + '</div><div class="panel"><div class="tscroll"><table class="tbl"><tr><th>#</th><th class="l">Player</th><th class="l">Team</th><th>GP</th>' + th('pts', 'Points') + th('ppg', 'PPG') + th('hi', 'High') + '</tr>' +
-      rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td class="l">' + esc(r.m.name) + (r.k ? '' : ' <small class="muted">C</small>') + '</td><td class="l">' + teamLink(r.seat) + '</td><td>' + r.gp + '</td><td>' + r.pts + '</td><td>' + (r.gp ? (r.pts / r.gp).toFixed(1) : '—') + '</td><td>' + r.hi + '</td></tr>').join('') + '</table></div><p class="pmuted" style="margin:8px 0 0">Regular season. C is the team captain.</p></div></div>';
+    const shown = ph === 'post' ? rows.filter(r => r.gp) : rows;
+    const seg = '<div class="seg sm">' + [['reg', 'Regular season'], ['post', 'Playoffs']].map(([k, l]) => '<button type="button" class="' + (ph === k ? 'on' : '') + '" data-act="mph" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
+    if (!shown.length) return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Players</h2><div class="hrow" style="width:auto">' + seg + seasonPicker() + '</div></div><div class="panel"><div class="empty">No playoff games yet this season.</div></div></div>';
+    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Players</h2><div class="hrow" style="width:auto">' + seg + seasonPicker() + '</div></div><div class="panel"><div class="tscroll"><table class="tbl"><tr><th>#</th><th class="l">Player</th><th class="l">Team</th><th>GP</th>' + th('pts', 'Points') + th('ppg', 'PPG') + th('hi', 'High') + '</tr>' +
+      shown.map((r, i) => '<tr><td>' + (i + 1) + '</td><td class="l">' + esc(r.m.name) + (r.k ? '' : ' <small class="muted">C</small>') + '</td><td class="l">' + teamLink(r.seat) + '</td><td>' + r.gp + '</td><td>' + r.pts + '</td><td>' + (r.gp ? (r.pts / r.gp).toFixed(1) : '—') + '</td><td>' + r.hi + '</td></tr>').join('') + '</table></div><p class="pmuted" style="margin:8px 0 0">' + (ph === 'post' ? 'Playoffs, play-in included.' : 'Regular season.') + ' C is the team captain.</p></div></div>';
   }
   // 2 vs 2: each team's name, short name, captain and teammate with their skill
   function teamsPanel2() {
@@ -6109,6 +6117,7 @@ const E = (() => {
       case 'qstart': quickStart(); break;
       case 'cupadd': cupAdd(); break;
       case 'msort': S.mSort = el.dataset.v; render(); break;
+      case 'mph': S.mPh = el.dataset.v; render(); break;
       case 'cuprm': if (S.cf) { S.cf.ps.splice(+el.dataset.i, 1); render(); } break;
       case 'cuprr': if (S.cf) { S.cf.rr = el.dataset.v === '1'; render(); } break;
       case 'cupbo': if (S.cf) { S.cf.bo = +el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); } break;
