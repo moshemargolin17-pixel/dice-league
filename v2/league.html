@@ -4089,7 +4089,7 @@ const E = (() => {
 
   function viewTeams() {
     if (S.team != null) return viewTeam(S.team);
-    let out = '<div class="shead"><h2 class="h2">Players' + (D.cur ? '' : ' · Season ' + D.season.n) + '</h2><div class="hrow">' + seasonPicker() + tip('<div class="pmuted" style="font-size:14px">Tap a player for their full page</div>') + '</div></div>';
+    let out = '<div class="shead"><h2 class="h2">Players' + (D.cur ? '' : ' · Season ' + D.season.n) + '</h2><div class="hrow">' + seasonPicker() + '</div></div>';
     seatGroups().forEach(gr => {
       out += '<section class="section"><h3 class="h3 pmuted" style="color:var(--page-ink)">' + gr.title + (gr.sub ? ' <span style="font-size:13px;opacity:.75;text-transform:none;letter-spacing:0">· ' + gr.sub + '</span>' : '') + '</h3><div class="tgrid">' +
         L.rankGroup(D.rows, gr.ids).map(x => x.p).map(p => {   // best win percentage first, as in the standings
