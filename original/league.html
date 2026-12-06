@@ -686,6 +686,7 @@ html[data-design="chalk"] .board .big{font-weight:400}
 
 .teamlink .name-ser,b .name-ser,.gname .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;margin-right:6px;vertical-align:1px;display:inline-grid}
 .board .mates{font-size:12px;color:var(--muted);margin-top:2px}.board .mates b{color:var(--ink)}.board .side.r .mates{text-align:right}
+.adv2{display:flex;justify-content:space-between;align-items:center;gap:8px}.adv2 small{color:var(--muted)}
 .board .side-name .name-ser{min-width:24px;height:24px;font-size:14px;margin:0}
 .tbl .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;display:inline-grid}.tbl td:not(:first-child) .name-ser{margin-right:6px}
 .smatch{display:flex;flex-direction:column;gap:6px}
@@ -2171,7 +2172,7 @@ const E = (() => {
       if (dn) pl.name = 'Player ' + dn[1];
       if (cfg.mode === '2v2') {   // a team: captain first, then the teammate
         const m = Array.isArray(pl.members) ? pl.members : [];
-        pl.members = [0, 1].map(k => ({ name: String((m[k] && m[k].name) || 'Player ' + (2 * i + k + 1)).slice(0, 28), lvl: Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].lvl) || 3))) }));
+        pl.members = [0, 1].map(k => { const lvl = Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].lvl) || 3))); return { name: String((m[k] && m[k].name) || 'Player ' + (2 * i + k + 1)).slice(0, 28), lvl, dl: Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].dl) || lvl))) }; });
       }
       pl.rating = Math.max(1, Math.min(10, Math.round(+pl.rating || 5)));
       // Keep the original rating for seasons played under the old rules.
@@ -2193,7 +2194,7 @@ const E = (() => {
       day: { cur: 1, active: false, startedAt: null, lastFinalAt: null },
       shifts: [],
       post: { seeds: {}, series: [], games: [] }, champion: null, createdAt: Date.now(),
-      rules: is2() ? Object.assign(clone(E.RULES_V7), { adv: false }) : clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
+      rules: is2() ? Object.assign(clone(E.RULES_V7), { two: 1 }) : clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
     };
   }
 
@@ -2287,15 +2288,87 @@ const E = (() => {
   const is2 = () => !!(S.cfg && S.cfg.mode === '2v2');
   const capNums = (team, last) => { const m = team.members, d = m[1].lvl - m[0].lvl; return d >= 4 ? 6 : d >= 2 ? (last ? 6 : 5) : (last ? 5 : 4); };
   const d7 = key => { let h = L.hashStr(key); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return ((h >>> 0) % 7) + 1; };   // the same roll always lands the same way, and nobody sees it
+  // who has the ball on roll i: 0 the captain, 1 the teammate
+  function shooterOf(g, n, ru, i, sd) {
+    const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph];
+    if (!tm || !tm.members) return 0;
+    const pr = L.periodOf(i, ru);
+    return d7(n + '|' + g.id + '|' + i + '|' + sd) <= capNums(tm, pr.k === pr.len - 1) ? 0 : 1;
+  }
   // points each member scored in a game: { a: [captain, teammate], h: [...] }
   function mateSplit(g, n, ru) {
-    const out = { a: [0, 0], h: [0, 0] }, ta = S.cfg.players[g.pa], th = S.cfg.players[g.ph];
-    (g.rolls || []).forEach((r, i) => {
-      const pr = L.periodOf(i, ru), last = pr.k === pr.len - 1;
-      [['a', ta, r[0]], ['h', th, r[1]]].forEach(([sd, tm, pts]) => { if (!tm || !tm.members || !pts) return; out[sd][d7(n + '|' + g.id + '|' + i + '|' + sd) <= capNums(tm, last) ? 0 : 1] += pts; });
+    const out = { a: [0, 0], h: [0, 0] };
+    (g.rolls || []).forEach((r, i) => { [['a', r[0]], ['h', r[1]]].forEach(([sd, pts]) => { if (pts) out[sd][shooterOf(g, n, ru, i, sd)] += pts; }); });
+    return out;
+  }
+  /* 2 vs 2 advantages. Offense is each player's own; defense is the team's: the two defense skills averaged (in stars, rounded).
+     Each player's offense against the other team's defense gives calls like 1 vs 1: the shooter's offense calls if he's better,
+     the defense's calls on him if the defense is better. Home calls are shared. A call is for one player; if the hidden die gives
+     that roll to his teammate, the call is wasted. Pools: o0/o1 offense for our captain/teammate, d0/d1 defense on theirs, x home. */
+  const two = () => is2() && !QUICK;
+  const teamDef = tm => 6 - Math.round(((6 - tm.members[0].dl) + (6 - tm.members[1].dl)) / 2);   // a skill level, 1 is best
+  const otherSd = sd => (sd === 'a' ? 'h' : 'a');
+  function allow2(g, ru) {
+    const mk = () => ({ o: 0, d: 0, f: 0, x: 0, o0: 0, o1: 0, d0: 0, d1: 0 });
+    const al = { two: true, skillCalls: true, a: mk(), h: mk(), lvl: { a: 0, h: 0 } };
+    if (!ru.adv) return al;
+    const R0 = Object.assign({}, ru, { homeCalls: 0, homeCallsFav: null, maxCalls: null });
+    [['a', g.pa, g.ph], ['h', g.ph, g.pa]].forEach(([sd, me, opp]) => {
+      const tm = S.cfg.players[me], ot = S.cfg.players[opp];
+      if (!tm || !tm.members || !ot || !ot.members) return;
+      tm.members.forEach((m, k) => { const x = E.allowance(m.lvl, teamDef(ot), R0); al[sd]['o' + k] = x.a.f; al[otherSd(sd)]['d' + k] = x.h.f; });
+    });
+    al.h.x = ru.homeCalls || 0;
+    return al;
+  }
+  const callPool = c => (c.k === 'x' ? 'x' : c.t + c.p);
+  // does this call count on its roll? (its player has the ball)
+  const live2 = (g, c, n, ru) => c.p == null || shooterOf(g, n, ru, c.r, c.t === 'o' ? c.s : otherSd(c.s)) === c.p;
+  // calls left: every call made is spent, whether or not its player got the ball
+  function left2(g, al, calls, side) {
+    const A = al[side] || {}, lf = { o0: A.o0 || 0, o1: A.o1 || 0, d0: A.d0 || 0, d1: A.d1 || 0, x: A.x || 0 };
+    (calls || []).forEach(c => { if (c.s === side) lf[callPool(c)]--; });
+    return lf;
+  }
+  // automatic calls: each player has hidden hot spells (a rhythm by quarter, like 1 vs 1); calls follow them without knowing who
+  // will shoot, so some are wasted. Defense on a player follows the defending team's rhythm. Leftovers go in overtime.
+  const rh2 = (key) => E.initRhythm(L.hashStr((S.cfg.seed || 'league') + ':2v2:' + key));
+  function auto2(g, len, rolls, calls, al, n, ru) {
+    const out = [], all = (calls || []).slice();
+    if (!ru.adv || !al || !al.two) return out;
+    let a = 0, h = 0; rolls.slice(0, len).forEach(r => { a += r[0]; h += r[1]; });
+    ['a', 'h'].forEach(side => {
+      const diff = side === 'h' ? h - a : a - h, me = side === 'a' ? g.pa : g.ph, opp = side === 'a' ? g.ph : g.pa;
+      const tm = S.cfg.players[me], ot = S.cfg.players[opp];
+      if (!tm || !tm.members || !ot || !ot.members) return;
+      const targets = len >= 24 ? [len] : len === 0 && E.openCalls(ru) ? [0, 1, 2, 3] : [len + ru.lead];
+      targets.forEach(r => {
+        if (len < 24 && r > 23) return;
+        const lf = left2(g, al, all, side), slots = Math.max(1, 24 - r), q = Math.min(3, Math.floor(r / 6));
+        const heat = rh => { const mean = rh.q.reduce((x, y) => x + y, 0) / 4; let W = rh.q[q] / mean; if (diff <= -6) W *= rh.tr; else if (diff >= 6) W *= rh.ld; if (r >= 18 && Math.abs(diff) <= 6) W *= 1.25; return W; };
+        const want = [];   // [type, kind, pool, player, weight]
+        [0, 1].forEach(k => { if (lf['o' + k] > 0) want.push(['o', 'm', 'o' + k, k, heat(rh2(me + ':' + tm.members[k].name))]); });
+        [0, 1].forEach(k => { if (lf['d' + k] > 0) want.push(['d', 'm', 'd' + k, k, heat(rh2(me + ':def'))]); });
+        // offense calls for the hotter player first; one offense and one defense call per roll
+        want.sort((x, y) => y[4] - x[4]).forEach(([t, k, pool, pp, W], i) => {
+          if (E.taken(all, side, t, r) || lf[pool] <= 0) return;
+          const u = (L.hashStr(g.id + ':2:' + len + ':' + r + ':' + side + ':' + pool) % 100000) / 100000;
+          if (r >= 24 || lf[pool] >= slots || u < Math.min(0.95, (lf[pool] / slots) * W)) { const c = { s: side, t, r, m: len, src: 'a', k, p: pp }; all.push(c); out.push(c); lf[pool]--; }
+        });
+        if (lf.x > 0) {
+          let t = diff < 0 ? 'o' : 'd'; if (E.taken(all, side, t, r)) t = t === 'o' ? 'd' : 'o';
+          if (!E.taken(all, side, t, r)) {
+            const pp = t === 'o' ? (heat(rh2(me + ':' + tm.members[0].name)) >= heat(rh2(me + ':' + tm.members[1].name)) ? 0 : 1) : (L.hashStr(g.id + ':x:' + r + side) % 7 < 4 ? 0 : 1);
+            const u = (L.hashStr(g.id + ':2x:' + len + ':' + r + ':' + side) % 100000) / 100000;
+            if (r >= 24 || lf.x >= slots || u < Math.min(0.95, lf.x / slots)) { const c = { s: side, t, r, m: len, src: 'a', k: 'x', p: pp }; all.push(c); out.push(c); }
+          }
+        }
+      });
     });
     return out;
   }
+  // a call shows on its roll only if its player has the ball
+  const callShows = (g, c) => !two() || c.p == null || live2(g, c, D.season.n, D.ru);
   const mateLine = (g, sd) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = mateSplit(g, D.season.n, D.ru)[sd]; return tm && tm.members ? '<div class="mates">' + tm.members.map((m, k) => esc(m.name) + (k ? '' : ' <small>C</small>') + ' <b class="num">' + x[k] + '</b>').join(' · ') + '</div>' : ''; };
   const guestP = lvl => ({ skillLevel: lvl || 3, rating: 2 * (6 - (lvl || 3)), type: 'n' });
   const P = p => { if (!QUICK) return S.cfg.players[pid(p)]; const d = QUICK.doc, lvl = d.skill && d.skill[p], pl = d.pids[p] != null && S.cfg.players[d.pids[p]]; return pl ? (lvl ? Object.assign({}, pl, { skillLevel: lvl, rating: 2 * (6 - lvl) }) : pl) : guestP(lvl); };
@@ -2928,6 +3001,7 @@ const E = (() => {
     d = d || D;
     if (g.rec && g.rec.al) return g.rec.al;
     const ru = d.ru;
+    if (two()) return allow2(g, ru);
     return E.allowance(ratingFor(g.a, ru), ratingFor(g.h, ru), ru);
   }
   function infoFor(g, rules = D.ru) {
@@ -2943,7 +3017,7 @@ const E = (() => {
     const len = rolls.length;
     if (entry.ae === len) return;
     const rules = entry.callRules || D.ru;
-    const add = E.autoDecide(g.id, len, rolls, entry.c || [], entry.al, infoFor(g, rules), rules);
+    const add = entry.al && entry.al.two ? auto2(g, len, rolls, entry.c || [], entry.al, D.season.n, rules) : E.autoDecide(g.id, len, rolls, entry.c || [], entry.al, infoFor(g, rules), rules);
     entry.c = (entry.c || []).concat(add);
     entry.ae = len;
   }
@@ -2951,7 +3025,7 @@ const E = (() => {
     const dd = dayDoc(g.day);
     let e = dd.games[g.id];
     if (!e) e = dd.games[g.id] = { r: [] };
-    if (D.ru.adv && !e.al) e.al = E.allowance(ratingFor(g.a, D.ru), ratingFor(g.h, D.ru), D.ru);
+    if (D.ru.adv && !e.al) e.al = two() ? allow2(g, D.ru) : E.allowance(ratingFor(g.a, D.ru), ratingFor(g.h, D.ru), D.ru);
     if (!e.c) e.c = [];
     if (!e.md) e.md = 'a';
     return e;
@@ -3026,17 +3100,18 @@ const E = (() => {
     if (md === 'a') { e.ae = null; runAuto(e, g, g.rolls); }
     saveDay(g.day, 250); refresh(); renderSheet();
   }
-  function manualCall(side, kind, type, r) {
+  function manualCall(side, kind, type, r, pp) {
     const g = D.byId[S.sheet.gid];
     if (!g || !editable(g) || g.st.final) return;
     const e = ensureEntry(g);
-    const lf = E.left(e.al, e.c, side);
-    const pool = kind === 'x' ? 'x' : kind === 'f' ? 'f' : type;
+    const tw = e.al && e.al.two;
+    const lf = tw ? left2(g, e.al, e.c, side) : E.left(e.al, e.c, side);
+    const pool = tw ? (kind === 'x' ? 'x' : type + pp) : kind === 'x' ? 'x' : kind === 'f' ? 'f' : type;
     if (lf[pool] <= 0) { toast('No calls of that kind left.'); return; }
     const cr = callRulesOf(g);
     if (!E.canCall(g.st.n, r, cr)) { toast(cr.lead ? 'Too soon. Once the game starts, calls need ' + cr.lead + ' rolls of notice (next roll in overtime).' : 'That roll has already happened. Pick the next roll or later.'); return; }
     if (E.taken(e.c, side, type, r)) { toast('That roll already has that call.'); return; }
-    e.c.push({ s: side, t: type, r, m: g.st.n, src: 'm', k: kind });
+    e.c.push(Object.assign({ s: side, t: type, r, m: g.st.n, src: 'm', k: kind }, tw ? { p: pp } : {}));
     saveDay(g.day, 250); refresh(); S.sheet.call = null; renderSheet();
     toast('Called: roll ' + (r + 1) + '.');
   }
@@ -3949,11 +4024,11 @@ const E = (() => {
         const pts = [0, 0], hi = [0, 0]; let n = 0;
         list.forEach(({ g, d, n: sn }) => { const x = mateSplit(g, sn, d.ru)[g.pa === id ? 'a' : 'h']; n++; [0, 1].forEach(k => { pts[k] += x[k]; hi[k] = Math.max(hi[k], x[k]); }); });
         const tot = pts[0] + pts[1];
-        return '<h3 class="h3" style="margin:8px 0">' + title + ' <small class="muted">' + n + (n === 1 ? ' game' : ' games') + '</small></h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Skill</th><th>Points</th><th>Per game</th><th>Share</th><th>High</th></tr>' +
-          pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div>';
+        return '<h3 class="h3" style="margin:8px 0">' + title + ' <small class="muted">' + n + (n === 1 ? ' game' : ' games') + '</small></h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Offense</th><th>Defense</th><th>Points</th><th>Per game</th><th>Share</th><th>High</th></tr>' +
+          pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + starText(m.dl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div>';
       };
       const reg = mineAll.filter(x => x.g.type === 'reg'), post = mineAll.filter(x => x.g.type !== 'reg');
-      return '<div class="panel">' + table(reg, 'Players · Regular season') + (post.length ? table(post, 'Players · Playoffs') : '') + '</div>';
+      return '<div class="panel"><div class="pmuted">Team defense ' + starText(teamDef(pl)) + '</div>' + table(reg, 'Players · Regular season') + (post.length ? table(post, 'Players · Playoffs') : '') + '</div>';
     })();
     const signed = (v, n) => { if (!n) return '—'; const x = v / n; return '<span class="' + (x > 0 ? 'pos' : x < 0 ? 'neg' : '') + '">' + (x > 0 ? '+' : '') + x.toFixed(1) + '</span>'; };
     let out = head;
@@ -5454,12 +5529,12 @@ const E = (() => {
   // 2 vs 2: each team's name, short name, captain and teammate with their skill
   function teamsPanel2() {
     const c = S.cfg, sk = (id, v) => '<select id="' + id + '" aria-label="Skill in stars, 5 is best">' + SKILL_LEVELS.map(x => '<option value="' + x + '"' + (v === x ? ' selected' : '') + ' aria-label="' + starWord(x) + '">' + starText(x) + '</option>').join('') + '</select>';
-    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the captain gets 4 of 7 (5 on the last roll of a quarter), more when they’re 2+ stars better.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Skill</th><th class="l">Teammate</th><th>Skill</th><th class="l">This season</th><th></th></tr>' +
+    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the captain gets 4 of 7 (5 on the last roll of a quarter), more when they’re 2+ stars better. Offense is each player’s own; team defense is the two defense skills averaged.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Offense</th><th>Defense</th><th class="l">Teammate</th><th>Offense</th><th>Defense</th><th class="l">This season</th><th></th></tr>' +
       c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p), m = pl.members; return '<tr><td class="l">' + (p + 1) + '</td><td class="l"><input type="text" class="nm" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Team ' + (p + 1) + ' name"></td><td class="l"><input type="text" class="sh" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name"></td>' +
-        '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td>' +
+        '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td>' + sk('pm0d' + p, m[0].dl) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td><td>' + sk('pm1d' + p, m[1].dl) + '</td>' +
         '<td class="l">' + (seat >= 0 ? (groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + '</td><td>' + (seat < 0 ? '<button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</td></tr>'; }).join('') + '</table></div><button type="submit" class="btn primary">Save teams</button></form>' +
       '<form class="form addplayer" data-form="addplayer"><h3 class="h3">Add a team</h3><div class="frow"><div class="field"><label for="addName">Team name</label><input type="text" id="addName" maxlength="28"></div><div class="field short"><label for="addShort">Short name</label><input type="text" id="addShort" maxlength="4" placeholder="Auto"></div></div>' +
-      '<div class="frow"><div class="field"><label for="addM0">Captain</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Skill</label>' + sk('addM0s', 3) + '</div><div class="field"><label for="addM1">Teammate</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Skill</label>' + sk('addM1s', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
+      '<div class="frow"><div class="field"><label for="addM0">Captain</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Offense</label>' + sk('addM0s', 3) + '</div><div class="field short"><label for="addM0d">Defense</label>' + sk('addM0d', 3) + '</div><div class="field"><label for="addM1">Teammate</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Offense</label>' + sk('addM1s', 3) + '</div><div class="field short"><label for="addM1d">Defense</label>' + sk('addM1d', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
   }
   // who plays this season: 30 seats, 5 to a division. Choosing someone already seated swaps the two.
   function identityRoster() { return Array.from({ length: L.N }, (_, i) => i); }
@@ -5503,6 +5578,12 @@ const E = (() => {
   /* ---------- sheet ---------- */
   const SIDE_TXT = { a: 'Away · red die', h: 'Home · blue die' };
   function callText(g, c) {
+    if (two() && c.p != null) {
+      const mem = (sd, k) => ((S.cfg.players[sd === 'a' ? g.pa : g.ph] || {}).members || [])[k] || { name: '?' };
+      const mine = c.s === 'a' ? 'red' : 'blue', theirs = c.s === 'a' ? 'blue' : 'red';
+      return { who: c.t === 'o' ? esc(mem(c.s, c.p).name) : esc(pname(c.s === 'a' ? g.a : g.h)) + ' defense on ' + esc(mem(otherSd(c.s), c.p).name),
+        tag: (c.k === 'x' ? 'home call, ' : '') + (c.t === 'o' ? 'offense' : 'defense'), how: c.t === 'o' ? 're-roll the ' + mine + ' die, keep the higher' : 're-roll the ' + theirs + ' die, keep the lower' };
+    }
     const who = esc(pname(c.s === 'a' ? g.a : g.h));
     const myDie = c.s === 'a' ? 'red' : 'blue', oppDie = c.s === 'a' ? 'blue' : 'red';
     const tag = (c.k === 'x' ? 'home call, ' : '') + (c.t === 'o' ? 'offense' : 'defense');
@@ -5553,7 +5634,8 @@ const E = (() => {
     const e = recOf(g) || {};
     let out = '';
     // 1) what this roll needs (advantage re-rolls)
-    const now = ru.adv ? g.calls.filter(c => c.r === st.n) : [];
+    const now0 = ru.adv ? g.calls.filter(c => c.r === st.n) : [], now = now0.filter(c => callShows(g, c)), back = now0.filter(c => !callShows(g, c));
+    if (back.length) out += '<div class="note">' + back.map(c => (c.t === 'o' ? callText(g, c).who + '’s offense call is wasted: ' + esc((((S.cfg.players[c.s === 'a' ? g.pa : g.ph] || {}).members || [])[1 - c.p] || {}).name || 'his teammate') + ' has the ball.' : callText(g, c).who + ': wasted, he doesn’t have the ball.')).join(' ') + '</div>';
     if (now.length) out += '<div class="callnow">' + now.map(c => { const t = callText(g, c); return '<div><b>Advantage roll</b> · ' + t.who + ' (' + t.tag + '): ' + t.how + '.</div>'; }).join('') + '<small>' + (now.length > 1 ? 'Offense re-roll first, then defense. ' : '') + 'Enter the numbers that count.</small></div>';
     // 2) dice pad
     const faces = ru.faces || Array.from({ length: 13 }, (_, i) => i);
@@ -5571,7 +5653,14 @@ const E = (() => {
     if (ru.adv) {
       const al = allowOf(g);
       const md = e.md || 'a';
-      const strip = side => {
+      const strip = al.two ? side => {
+        const lf = left2(g, al, g.calls, side), A = al[side], tm = S.cfg.players[side === 'a' ? g.pa : g.ph], ot = S.cfg.players[side === 'a' ? g.ph : g.pa];
+        const pips = (n, tot, cls) => Array.from({ length: tot }, (_, i) => '<i class="pip ' + cls + (i < n ? ' on' : '') + '"></i>').join('');
+        const rows = [0, 1].map(k => A['o' + k] ? '<div class="adv2"><small>' + esc(tm.members[k].name) + ' · offense</small><span class="pips">' + pips(lf['o' + k], A['o' + k], 'f') + '</span></div>' : '').join('') +
+          [0, 1].map(k => A['d' + k] ? '<div class="adv2"><small>Defense on ' + esc(ot.members[k].name) + '</small><span class="pips">' + pips(lf['d' + k], A['d' + k], 'f') + '</span></div>' : '').join('') +
+          (A.x ? '<div class="adv2"><small>Home calls</small><span class="pips">' + pips(lf.x, A.x, 'x') + '</span></div>' : '');
+        return '<div class="advs"><div><b>' + esc(pname(side === 'a' ? g.a : g.h)) + '</b><small>Team defense ' + starText(teamDef(tm)) + '</small></div><div>' + (rows || '<small>No calls</small>') + '</div></div>';
+      } : side => {
         const lf = E.left(al, g.calls, side), A = al[side];
         const pips = (n, tot, cls) => Array.from({ length: tot }, (_, i) => '<i class="pip ' + cls + (i < n ? ' on' : '') + '"></i>').join('');
         const body = (A.f ? pips(lf.f, A.f, 'f') : '') + (A.o ? pips(lf.o, A.o, 'f') : '') + (A.d ? pips(lf.d, A.d, 'f') : '') + (A.x ? pips(lf.x, A.x, 'x') : '');
@@ -5582,13 +5671,18 @@ const E = (() => {
       const ahead = g.calls.map((c, i) => ({ c, i })).filter(x => x.c.r > st.n).sort((x, y) => x.c.r - y.c.r);
       if (ahead.length) out += '<div class="calls"><small class="muted">Coming up</small>' + ahead.map(({ c, i }) => { const t = callText(g, c); return '<div class="callrow"><span class="num">Roll ' + (c.r + 1) + '</span><span>' + t.who + ' · ' + t.tag + (c.src === 'a' ? ' · auto' : '') + '</span>' + (c.src === 'm' ? '<button type="button" class="linkbtn" data-act="callx" data-i="' + i + '">Cancel</button>' : '<span></span>') + '</div>'; }).join('') + '</div>';
       if (md === 'm') {
-        const sides = ['a', 'h'].filter(sd => { const lf = E.left(al, g.calls, sd); return lf.o + lf.d + lf.f + lf.x > 0; });
+        const lf2 = sd => left2(g, al, g.calls, sd);
+        const sides = ['a', 'h'].filter(sd => { if (al.two) { const lf = lf2(sd); return lf.o0 + lf.o1 + lf.d0 + lf.d1 + lf.x > 0; } const lf = E.left(al, g.calls, sd); return lf.o + lf.d + lf.f + lf.x > 0; });
         if (sides.length) {
           const cr = callRulesOf(g);
           const first = st.n >= 24 ? st.n : st.n === 0 && E.openCalls(cr) ? 0 : st.n + cr.lead;
           const last = st.n >= 24 ? 24 + Math.ceil((st.n - 24 + 1) / 3) * 3 - 1 : 23;
           const opts = [];
-          sides.forEach(sd => { const lf = E.left(al, g.calls, sd); const nm = esc(pname(sd === 'a' ? g.a : g.h));
+          if (al.two) sides.forEach(sd => { const lf = lf2(sd), nm = esc(pname(sd === 'a' ? g.a : g.h)), tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], ot = S.cfg.players[sd === 'a' ? g.ph : g.pa];
+            [0, 1].forEach(k => { if (lf['o' + k] > 0) opts.push([sd + ':m:o:' + k, esc(tm.members[k].name) + ' · offense']); });
+            [0, 1].forEach(k => { if (lf['d' + k] > 0) opts.push([sd + ':m:d:' + k, nm + ' · defense on ' + esc(ot.members[k].name)]); });
+            if (lf.x > 0) { [0, 1].forEach(k => opts.push([sd + ':x:o:' + k, nm + ' · home call · ' + esc(tm.members[k].name) + ' offense'])); [0, 1].forEach(k => opts.push([sd + ':x:d:' + k, nm + ' · home call · defense on ' + esc(ot.members[k].name)])); } });
+          else sides.forEach(sd => { const lf = E.left(al, g.calls, sd); const nm = esc(pname(sd === 'a' ? g.a : g.h));
             // one offense and one defense choice: a regular call if there's one left, else a flex call
             if (lf.o > 0 || lf.f > 0) opts.push([sd + (lf.o > 0 ? ':m:o' : ':f:o'), nm + ' · offense']);
             if (lf.d > 0 || lf.f > 0) opts.push([sd + (lf.d > 0 ? ':m:d' : ':f:d'), nm + ' · defense']);
@@ -5746,7 +5840,7 @@ const E = (() => {
       let a = 0, h = 0;
       const lines = gg.rolls.map((r, i) => {
         a += r[0]; h += r[1];
-        const cs = gg.calls.filter(c => c.r === i).map(c => '<span class="ctag ' + c.s + '">' + (c.s === 'a' ? 'A' : 'H') + ' ' + (c.t === 'o' ? 'off' : 'def') + '</span>').join('');
+        const cs = gg.calls.filter(c => c.r === i && callShows(gg, c)).map(c => '<span class="ctag ' + c.s + '">' + (c.s === 'a' ? 'A' : 'H') + ' ' + (c.t === 'o' ? 'off' : 'def') + '</span>').join('');
         return '<tr><td class="l">' + (i + 1) + '</td><td class="l">' + L.perLabel(L.periodOf(i, D.ru).per) + ' ' + L.clockAfter(i, D.ru) + cs + '</td><td>+' + r[0] + '</td><td>+' + r[1] + '</td><td><strong>' + a + '–' + h + '</strong></td></tr>';
       }).reverse().join('');
       main += '<details class="matchup-panel roll-details"><summary>Roll log<span>' + st.n + ' rolls</span></summary><div class="rlog"><table class="tbl"><tr><th class="l">#</th><th class="l">Clock</th><th>' + esc(sname(gg.a)) + '</th><th>' + esc(sname(gg.h)) + '</th><th>Score</th></tr>' + lines + '</table></div></details>';
@@ -6096,7 +6190,7 @@ const E = (() => {
       case 'stab': S.statsTab = el.dataset.v; render(); break;
       case 'sphase': S.statsPhase = el.dataset.v; render(); break;
       case 'mode': setMode(el.dataset.v); break;
-      case 'call': { const w = document.getElementById('callWhat').value.split(':'), r = +document.getElementById('callRoll').value; manualCall(w[0], w[1], w[2], r); break; }
+      case 'call': { const w = document.getElementById('callWhat').value.split(':'), r = +document.getElementById('callRoll').value; manualCall(w[0], w[1], w[2], r, w[3] != null ? +w[3] : undefined); break; }
       case 'callx': cancelCall(+el.dataset.i); break;
       case 'edit': { const g = D.byId[S.sheet.gid]; if (g) { S.sheet.edit = g.rolls.map(r => r.slice()); renderSheet(); } break; }
       case 'eadd': case 'edrop': case 'ecancel': case 'esave': {
@@ -6267,12 +6361,12 @@ const E = (() => {
         if (short && short !== pl.short) { pl.short = short; delete pl.shortAuto; }
         else if (!short || (pl.shortAuto && pl.name !== oldName)) { pl.short = autoShort(pl.name, new Set(c.players.filter(o => o !== pl).map(o => o.short))); pl.shortAuto = true; }
         const sk = document.getElementById('psk' + p); if (sk) pl.skillLevel = Math.max(1, Math.min(5, parseInt(sk.value, 10) || 3));
-        if (pl.members) [0, 1].forEach(k => { const n = document.getElementById('pm' + k + 'n' + p), v = document.getElementById('pm' + k + 's' + p); if (n) pl.members[k].name = (n.value || '').trim().slice(0, 28) || pl.members[k].name; if (v) pl.members[k].lvl = Math.max(1, Math.min(5, parseInt(v.value, 10) || 3)); });
+        if (pl.members) [0, 1].forEach(k => { const n = document.getElementById('pm' + k + 'n' + p), v = document.getElementById('pm' + k + 's' + p); if (n) pl.members[k].name = (n.value || '').trim().slice(0, 28) || pl.members[k].name; if (v) pl.members[k].lvl = Math.max(1, Math.min(5, parseInt(v.value, 10) || 3)); const dv = document.getElementById('pm' + k + 'd' + p); if (dv) pl.members[k].dl = Math.max(1, Math.min(5, parseInt(dv.value, 10) || 3)); });
       });
       if (D.ru.skillCalls) {
         const touchedDays = new Set();
         D.games.forEach(g => {
-          if (!g.rec || g.rolls.length || g.rec.callRules || g.rec.fin || (oldSkills[g.pa] === P(g.a).skillLevel && oldSkills[g.ph] === P(g.h).skillLevel)) return;
+          if (!g.rec || g.rolls.length || g.rec.callRules || g.rec.fin || (!is2() && oldSkills[g.pa] === P(g.a).skillLevel && oldSkills[g.ph] === P(g.h).skillLevel)) return;
           delete g.rec.al; delete g.rec.od; delete g.rec.ae;
           g.rec.c = [];
           touchedDays.add(g.day);
@@ -6288,7 +6382,7 @@ const E = (() => {
         const m0 = (document.getElementById('addM0').value || '').trim().slice(0, 28), m1 = (document.getElementById('addM1').value || '').trim().slice(0, 28);
         if (!m0 || !m1) { toast('Type the captain and the teammate.'); return; }
         const short2 = (document.getElementById('addShort').value || '').trim().slice(0, 4).toUpperCase();
-        const t2 = { name, members: [{ name: m0, lvl: +document.getElementById('addM0s').value || 3 }, { name: m1, lvl: +document.getElementById('addM1s').value || 3 }] };
+        const t2 = { name, members: [{ name: m0, lvl: +document.getElementById('addM0s').value || 3, dl: +document.getElementById('addM0d').value || 3 }, { name: m1, lvl: +document.getElementById('addM1s').value || 3, dl: +document.getElementById('addM1d').value || 3 }] };
         if (short2) t2.short = short2;
         const tf2 = document.querySelector('form[data-form=teams]'); if (tf2) tf2.requestSubmit();
         c.players.push(t2); normPlayers(c); saveCfg(); render();
@@ -6539,6 +6633,8 @@ const E = (() => {
         if (!season) { season = newSeasonDoc(cfg.currentSeason); await Store.write(seasonPath(cfg.currentSeason), season); }
         // seasons made before the rules update: the season in progress switches to the new rules from here on
         if (!season.rules && season.phase !== 'done') { season.rules = clone(E.RULES_V2); season.log = season.log || []; await Store.write(seasonPath(cfg.currentSeason), season); }
+        // 2 vs 2 leagues made before 2 vs 2 advantages: the season in progress turns them on
+        if (cfg.mode === '2v2' && season.rules && season.phase !== 'done' && !season.rules.two) { season.rules.adv = true; season.rules.two = 1; await Store.write(seasonPath(cfg.currentSeason), season); }
         S.season = season;
         const list = await Store.list(seasonPath(cfg.currentSeason) + '/days');
         S.days = {}; list.forEach(x => { S.days[x.day] = x; });
