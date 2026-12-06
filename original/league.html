@@ -2295,13 +2295,43 @@ const E = (() => {
   const marginAt = (g, i) => { let a = 0, h = 0; (g.rolls || []).slice(0, i).forEach(r => { a += r[0]; h += r[1]; }); return Math.abs(a - h); };
   const crunch = (g, ru, i) => { const pr = L.periodOf(i, ru); if (i < 18) return pr.k === pr.len - 1; if (i < 21) return false; if (i >= 24) return true; return marginAt(g, i) <= 10; };   // overtime: always
   const clutchRoll = i => i >= 21;   // the last 3 rolls of the 4th quarter and all of overtime
-  function shooterOf(g, n, ru, i, sd) {
+  /* who gets the ball on roll i, given each member's points so far this game.
+     Usage (Settings → Teams) can be set by hand: even, or one player 4/5/6 of 7 (+1 at crunch time, up to 6).
+     Auto: by skill as above; at crunch time the hot hand wins out and gets the crunch preference (5 of 7) even if he isn't the better player:
+     at the end of Q1-Q3, a player who outscored the other by 5+ in that quarter; late in the 4th and in overtime, by 10+ in the game.
+     pts: [game points, quarter points] for the two members before roll i. */
+  function pick(g, n, ru, i, sd, pp) {
     const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph];
     if (!tm || !tm.members) return 0;
-    const m = tm.members, key = n + '|' + g.id + '|' + i + '|' + sd;
-    if (m[0].lvl === m[1].lvl) return d7(key + '|even') <= 3 ? 0 : (d7(key + '|even') <= 6 ? 1 : (d7(key + '|even2') & 1));   // same skill: even
-    const b = m[0].lvl < m[1].lvl ? 0 : 1;   // the better offensive player (a lower level is better)
-    return d7(key) <= betterNums(Math.abs(m[0].lvl - m[1].lvl), crunch(g, ru, i)) ? b : 1 - b;
+    const m = tm.members, key = n + '|' + g.id + '|' + i + '|' + sd, cr = crunch(g, ru, i), u = tm.use || 'auto';
+    let fav = null, num = 0;
+    const mu = /^p([01])n([456])$/.exec(u);
+    if (mu) { fav = +mu[1]; num = Math.min(6, +mu[2] + (cr ? 1 : 0)); }
+    else if (u !== 'even') {
+      const d = Math.abs(m[0].lvl - m[1].lvl);
+      if (d) { fav = m[0].lvl < m[1].lvl ? 0 : 1; num = betterNums(d, cr); }   // the better offensive player (a lower level is better)
+      if (cr) { const [pts, need] = i < 18 ? [pp.q, 5] : [pp.g, 10], hot = pts[0] - pts[1] >= need ? 0 : pts[1] - pts[0] >= need ? 1 : null; if (hot != null && hot !== fav) { fav = hot; num = 5; } }
+    }
+    if (fav == null) { const x = d7(key + '|even'); return x <= 3 ? 0 : x <= 6 ? 1 : d7(key + '|even2') & 1; }   // even
+    return d7(key) <= num ? fav : 1 - fav;
+  }
+  // every roll's shooter for both sides, worked out in order (points so far matter); kept until the rolls or teams change
+  const SHOOT = new WeakMap();
+  function shootersOf(g, n, ru) {
+    const rolls = g.rolls || [], ck = n + '|' + g.id + '|' + JSON.stringify([S.cfg.players[g.pa], S.cfg.players[g.ph]].map(t => t && [t.members, t.use])) + '|' + (ru && ru.qMin) + '|' + JSON.stringify(rolls);
+    const hit = SHOOT.get(rolls); if (hit && hit.ck === ck) return hit;
+    const z = () => ({ g: [0, 0], q: [0, 0] }), pts = { a: z(), h: z() }, list = [];
+    rolls.forEach((r, i) => {
+      if (i < 24 && i % 6 === 0) { pts.a.q = [0, 0]; pts.h.q = [0, 0]; }   // a new quarter
+      const x = { a: pick(g, n, ru, i, 'a', pts.a), h: pick(g, n, ru, i, 'h', pts.h) }; list.push(x);
+      [['a', r[0]], ['h', r[1]]].forEach(([sd, v]) => { pts[sd].g[x[sd]] += v; pts[sd].q[x[sd]] += v; });
+    });
+    if (rolls.length < 24 && rolls.length % 6 === 0) { pts.a.q = [0, 0]; pts.h.q = [0, 0]; }
+    const out = { ck, list, pts }; SHOOT.set(rolls, out); return out;
+  }
+  function shooterOf(g, n, ru, i, sd) {
+    const sh = shootersOf(g, n, ru);
+    return i < sh.list.length ? sh.list[i][sd] : pick(g, n, ru, i, sd, sh.pts[sd]);   // a roll still to come: points as they stand
   }
   // points each member scored in a game: { a: [captain, teammate], h: [...] }
   function mateSplit(g, n, ru) { const b = mateBox(g, n, ru); return { a: b.a.map(x => x.pts), h: b.h.map(x => x.pts) }; }
@@ -5548,9 +5578,9 @@ const E = (() => {
   // 2 vs 2: each team's name, short name, captain and teammate with their skill
   function teamsPanel2() {
     const c = S.cfg, sk = (id, v) => '<select id="' + id + '" aria-label="Skill in stars, 5 is best">' + SKILL_LEVELS.map(x => '<option value="' + x + '"' + (v === x ? ' selected' : '') + ' aria-label="' + starWord(x) + '">' + starText(x) + '</option>').join('') + '</select>';
-    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the better offensive player gets 4 of 7, 5 at crunch time (the last roll of Q1–Q3, the last 3 rolls of the 4th when it’s within 10, and all of overtime), more when they’re 2+ stars better; the same skill splits evenly. The captain is a title only. Offense is each player’s own; team defense is the two defense skills averaged.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Offense</th><th>Defense</th><th class="l">Teammate</th><th>Offense</th><th>Defense</th><th class="l">This season</th><th></th></tr>' +
+    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the better offensive player gets 4 of 7, 5 at crunch time (the last roll of Q1–Q3, the last 3 rolls of the 4th when it’s within 10, and all of overtime), more when they’re 2+ stars better; the same skill splits evenly. Auto lets the hot hand take crunch time: 5+ points ahead of his teammate in the quarter at the end of Q1–Q3, 10+ ahead in the game late in the 4th and in overtime. Or set the usage by hand. The captain is a title only. Offense is each player’s own; team defense is the two defense skills averaged.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Offense</th><th>Defense</th><th class="l">Teammate</th><th>Offense</th><th>Defense</th><th class="l">Usage</th><th class="l">This season</th><th></th></tr>' +
       c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p), m = pl.members; return '<tr><td class="l">' + (p + 1) + '</td><td class="l"><input type="text" class="nm" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Team ' + (p + 1) + ' name"></td><td class="l"><input type="text" class="sh" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name"></td>' +
-        '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td>' + sk('pm0d' + p, m[0].dl) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td><td>' + sk('pm1d' + p, m[1].dl) + '</td>' +
+        '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td>' + sk('pm0d' + p, m[0].dl) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td><td>' + sk('pm1d' + p, m[1].dl) + '</td><td class="l"><select id="puse' + p + '" aria-label="Usage">' + [['auto', 'Auto'], ['even', 'Even']].concat(...[0, 1].map(k => [4, 5, 6].map(x => ['p' + k + 'n' + x, m[k].name + ' ' + x + ' of 7']))).map(([v, l]) => '<option value="' + v + '"' + ((pl.use || 'auto') === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></td>' +
         '<td class="l">' + (seat >= 0 ? (groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + '</td><td>' + (seat < 0 ? '<button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</td></tr>'; }).join('') + '</table></div><button type="submit" class="btn primary">Save teams</button></form>' +
       '<form class="form addplayer" data-form="addplayer"><h3 class="h3">Add a team</h3><div class="frow"><div class="field"><label for="addName">Team name</label><input type="text" id="addName" maxlength="28"></div><div class="field short"><label for="addShort">Short name</label><input type="text" id="addShort" maxlength="4" placeholder="Auto"></div></div>' +
       '<div class="frow"><div class="field"><label for="addM0">Captain</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Offense</label>' + sk('addM0s', 3) + '</div><div class="field short"><label for="addM0d">Defense</label>' + sk('addM0d', 3) + '</div><div class="field"><label for="addM1">Teammate</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Offense</label>' + sk('addM1s', 3) + '</div><div class="field short"><label for="addM1d">Defense</label>' + sk('addM1d', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
@@ -6382,6 +6412,7 @@ const E = (() => {
         else if (!short || (pl.shortAuto && pl.name !== oldName)) { pl.short = autoShort(pl.name, new Set(c.players.filter(o => o !== pl).map(o => o.short))); pl.shortAuto = true; }
         const sk = document.getElementById('psk' + p); if (sk) pl.skillLevel = Math.max(1, Math.min(5, parseInt(sk.value, 10) || 3));
         if (pl.members) [0, 1].forEach(k => { const n = document.getElementById('pm' + k + 'n' + p), v = document.getElementById('pm' + k + 's' + p); if (n) pl.members[k].name = (n.value || '').trim().slice(0, 28) || pl.members[k].name; if (v) pl.members[k].lvl = Math.max(1, Math.min(5, parseInt(v.value, 10) || 3)); const dv = document.getElementById('pm' + k + 'd' + p); if (dv) pl.members[k].dl = Math.max(1, Math.min(5, parseInt(dv.value, 10) || 3)); });
+        const us = document.getElementById('puse' + p); if (us && pl.members) { if (us.value === 'auto') delete pl.use; else pl.use = us.value; }
       });
       if (D.ru.skillCalls) {
         const touchedDays = new Set();
