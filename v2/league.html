@@ -2078,6 +2078,8 @@ const E = (() => {
   /* ---------- storage: Claude db, falling back to this browser ---------- */
   const LSK = 'diceLeague2:';   // Dice League 2.0 keeps its own browser storage
   const NS = 'v2x/';            // and its own folder online, apart from the Original
+  // exhibitions and tournaments (and their saved names) aren't part of any league: one set for the whole account
+  const freeP = x => /^(quick|cup|free)(\/|$)/.test(x);
   const Store = {
     db: null, mode: 'loading', pend: {}, busy: {}, timers: {}, fails: {}, px: '',   // px: storage prefix of the active league ('' = the first league)
     async init() {
@@ -2100,8 +2102,8 @@ const E = (() => {
         throw e;
       }
     },
-    async get(path, px = this.px) {
-      path = NS + px + path;
+    async get(path, px = this.px, raw) {
+      path = NS + (raw || !freeP(path) ? px : '') + path;
       if (this.mem) return this.mem[path] ? clone(this.mem[path]) : null;
       if (this.cloud) {
         const { data, error } = await this.retry(() => this.cloud.from('league_docs').select('body').eq('path', path).maybeSingle());
@@ -2114,8 +2116,8 @@ const E = (() => {
       }
       try { const v = localStorage.getItem(LSK + path); return v ? JSON.parse(v) : null; } catch (e) { return null; }
     },
-    async list(col, px = this.px) {
-      col = NS + px + col;
+    async list(col, px = this.px, raw) {
+      col = NS + (raw || !freeP(col) ? px : '') + col;
       if (this.cloud) {
         const { data, error } = await this.retry(() => this.cloud.from('league_docs').select('path,body').like('path', col + '/%').limit(5000));
         if (error) throw error;
@@ -2135,8 +2137,8 @@ const E = (() => {
       } catch (e) { /* ignore */ }
       return out;
     },
-    async write(path, body, px = this.px) {
-      path = NS + px + path;
+    async write(path, body, px = this.px, raw) {
+      path = NS + (raw || !freeP(path) ? px : '') + path;
       if (this.mem) { this.mem[path] = clone(body); return; }
       if (this.cloud) {
         const { error } = await this.retry(() => this.cloud.from('league_docs').upsert({ user_id: this.uid, path, body, updated_at: new Date().toISOString() }, { onConflict: 'user_id,path' }));
@@ -2173,8 +2175,8 @@ const E = (() => {
       }
     },
     pending() { return Object.keys(this.pend).length > 0 || Object.values(this.busy).some(Boolean); },
-    async del(path, px = this.px) {
-      path = NS + px + path;
+    async del(path, px = this.px, raw) {
+      path = NS + (raw || !freeP(path) ? px : '') + path;
       if (this.mem) { delete this.mem[path]; return; }
       if (this.cloud) { const { error } = await this.retry(() => this.cloud.from('league_docs').delete().eq('path', path)); if (error) throw error; return; }
       if (this.db) return this.retry(() => this.db.doc(path).delete());
@@ -2440,7 +2442,7 @@ const E = (() => {
   const nm = id => (S.cfg.players[id] && S.cfg.players[id].name) || 'Player ' + (id + 1);
   const snm = id => (S.cfg.players[id] && S.cfg.players[id].short) || 'P' + (id + 1);
   const guestP = lvl => ({ skillLevel: lvl || 3, rating: 2 * (6 - (lvl || 3)), type: 'n' });
-  const P = p => { if (!QUICK) return S.cfg.players[pid(p)]; const d = QUICK.doc, lvl = d.skill && d.skill[p], pl = d.pids[p] != null && S.cfg.players[d.pids[p]]; return pl ? (lvl ? Object.assign({}, pl, { skillLevel: lvl, rating: 2 * (6 - lvl) }) : pl) : guestP(lvl); };
+  const P = p => { if (!QUICK) return S.cfg.players[pid(p)]; const d = QUICK.doc, lvl = d.skill && d.skill[p], pl = null; return pl ? (lvl ? Object.assign({}, pl, { skillLevel: lvl, rating: 2 * (6 - lvl) }) : pl) : guestP(lvl); };
   // 2.0 player types: they decide which shots are 3-pointers on die 1 (b = Rebounder, n = All-Rounder, s = Shooter)
   const PTYPES = { b: 'Rebounder', n: 'All-Rounder', s: 'Shooter' };
   // Types are set before a season begins and stay until it's over: locked once Day 1 has started.
@@ -5207,6 +5209,33 @@ const E = (() => {
 
   /* ---------- settings ---------- */
   /* ---------- quick games: a one-off game between any two names; nothing counts in the league ---------- */
+  // exhibitions and tournaments are separate from leagues: saved names and skills live in their own doc.
+  // The first time, anything made inside other leagues moves out to the shared place.
+  let FREE = null, freeLoading = null;
+  const saveFree = () => Store.save('free/cfg', FREE, 0);
+  function freeLoad() {
+    if (FREE) return Promise.resolve(FREE);
+    if (freeLoading) return freeLoading;
+    freeLoading = (async () => {
+      let f = await Store.get('free/cfg').catch(() => null);
+      if (!f) {
+        const sk = {}; Object.entries((S.cfg && S.cfg.quickSkill) || {}).forEach(([k, v]) => { if (!/^p\d+$/.test(k)) sk[k] = v; });
+        f = { names: ((S.cfg && S.cfg.quickNames) || []).slice(), skill: sk };
+        for (const lg of Leagues.list) {
+          const px = Leagues.px(lg.id); if (!px) continue;
+          for (const col of ['quick', 'cup']) {
+            const docs = await Store.list(col, px, true).catch(() => []);
+            for (const d of docs) { if (!d || !d.id) continue; await Store.write(col + '/' + d.id, d).catch(() => {}); await Store.del(col + '/' + d.id, px, true).catch(() => {}); }
+          }
+        }
+        S.quickList = null; S.cupList = null;
+        await Store.write('free/cfg', f).catch(() => {});
+      }
+      f.names = f.names || []; f.skill = f.skill || {};
+      FREE = f; return f;
+    })().finally(() => { freeLoading = null; });
+    return freeLoading;
+  }
   function quickSummary(doc) {
     const back = S.season && S.season.shape;
     try {
@@ -5227,23 +5256,23 @@ const E = (() => {
   }
   const qSerText = (s, short) => { const [a, b] = s.pair, wa = s.w[a], wb = s.w[b], lead = wa > wb ? a : b, hi = Math.max(wa, wb), lo = Math.min(wa, wb);
     return s.winner ? esc(s.winner) + ' wins ' + hi + '–' + lo : wa === wb ? (short ? 'Tied ' : 'Series tied ') + wa + '–' + wb : esc(lead) + ' leads ' + hi + '–' + lo; };
-  // exhibition rules: the league's own, with advantages on or off (2.0 has no advantages)
+  // exhibition rules: the current ones, with advantages on or off (2.0 has no advantages)
   const advOK = () => !!E.rulesOf({ rules: Object.assign({}, E.RULES_V7, { adv: true }) }).adv;
   function quickRules(mode) {
-    const base = clone(E.rulesOf(S.season || {}));
+    const base = clone(E.rulesOf({ rules: clone(E.RULES_V7) }));   // the current rules, whatever league is open
     if (mode !== 'adv') return Object.assign(base, { adv: false });
     if (base.adv) return base;
     const V = E.RULES_V7;
     return Object.assign(base, { adv: true, single: V.single, double: V.double, flex: V.flex, homeCalls: V.homeCalls, skillCalls: clone(V.skillCalls), lead: V.lead });
   }
-  const quickMode = () => { if (!advOK()) return 'plain'; if (!S.qMode) { try { S.qMode = localStorage.getItem(LSK + 'qmode'); } catch (e) { /* */ } } return S.qMode === 'adv' || S.qMode === 'plain' ? S.qMode : (S.season && E.rulesOf(S.season).adv ? 'adv' : 'plain'); };
+  const quickMode = () => { if (!advOK()) return 'plain'; return S.qMode === 'adv' || S.qMode === 'plain' ? S.qMode : 'plain'; };   // no advantages unless chosen
   function viewQuick() {
-    if (!S.quickList) {
-      if (!S.quickLoading) { S.quickLoading = true; Store.list('quick').then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }).catch(() => { S.quickList = []; }).finally(() => { S.quickLoading = false; if (S.view === 'quick') render(); }); }
+    if (!S.quickList || !FREE) {
+      if (!S.quickLoading) { S.quickLoading = true; freeLoad().then(() => S.quickList || Store.list('quick')).then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }).catch(() => { S.quickList = []; }).finally(() => { S.quickLoading = false; if (S.view === 'quick') render(); }); }
       return '<div class="loading">Loading exhibitions…</div>';
     }
-    const saved = S.cfg.quickNames || [];
-    const opts = '<option value="">Choose a player…</option><optgroup label="League players">' + S.cfg.players.map((pl, i) => (pl.deleted ? '' : '<option value="p' + i + '">' + esc(nm(i)) + '</option>')).join('') + '</optgroup>' +
+    const saved = FREE.names || [];
+    const opts = '<option value="">Choose a player…</option>' +
       (saved.length ? '<optgroup label="Saved names">' + saved.map((n, i) => '<option value="n' + i + '">' + esc(n) + '</option>').join('') + '</optgroup>' : '');
     const adv = advOK(), mode = quickMode();
     const skillSel = k => (adv ? '<select id="q' + k + 'Sk" class="qsk" aria-label="Skill for this game"><option value="">Choose skill…</option>' + SKILL_LEVELS.map(v => '<option value="' + v + '">' + starText(v) + '</option>').join('') + '</select>' : '');
@@ -5269,12 +5298,11 @@ const E = (() => {
     const el = document.getElementById('q' + k), te = document.getElementById('q' + k + 'New');
     if (!el || !te) return null;
     const typed = (te.value || '').trim().replace(/\s+/g, ' ').slice(0, 24), v = el.value;
-    if (typed) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === typed.toLowerCase()); return { name: i >= 0 ? nm(i) : typed, id: i >= 0 ? i : null, typed: i < 0 }; }
-    if (/^p\d+$/.test(v)) { const i = +v.slice(1); return { name: nm(i), id: i }; }
-    if (/^n\d+$/.test(v)) return { name: (S.cfg.quickNames || [])[+v.slice(1)], id: null };
+    if (typed) { const old = FREE.names.find(n => n.toLowerCase() === typed.toLowerCase()); return { name: old || typed, id: null, typed: !old }; }
+    if (/^n\d+$/.test(v)) return { name: (FREE.names || [])[+v.slice(1)], id: null };
     return null;
   }
-  const quickLast = x => { const q = S.cfg.quickSkill || {}; return q[quickKey(x)] || (x.id != null ? S.cfg.players[x.id].skillLevel : null) || null; };
+  const quickLast = x => { const q = FREE.skill || {}; return q[quickKey(x)] || null; };
   // after a pick changes: its skill starts at the last one used; then the advantages it gives are shown
   function quickSync(changed) {
     if (!/^q[ah]/.test(changed || '')) return;
@@ -5299,15 +5327,15 @@ const E = (() => {
       for (const [x, k] of [[a, 'a'], [h, 'h']]) { const v = +(document.getElementById('q' + k + 'Sk') || {}).value || 0; if (!v) { toast('Choose a skill for ' + x.name + '.'); return; } x.skill = v; }
     }
     if (a.name.toLowerCase() === h.name.toLowerCase()) { toast('Pick two different players.'); return; }
-    // a typed name that isn't a league player is kept for next time
-    const isLeague = n => S.cfg.players.some(pl => !pl.deleted && (pl.name || '').toLowerCase() === n.toLowerCase());
-    const add = [a, h].filter(x => x.typed && !isLeague(x.name) && !(S.cfg.quickNames || []).some(n => n.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
-    [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
+    // a typed name is kept for next time
+    const isLeague = () => false;
+    const add = [a, h].filter(x => x.typed && !isLeague(x.name) && !(FREE.names || []).some(n => n.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
+    [a, h].forEach(x => { if (x.typed && x.id == null) { const i = -1; if (i >= 0) x.id = i; } });
     const skillNew = [a, h].filter(x => x.skill);
-    skillNew.forEach(x => { S.cfg.quickSkill = S.cfg.quickSkill || {}; S.cfg.quickSkill[quickKey(x)] = x.skill; });
-    if (add.length) S.cfg.quickNames = (S.cfg.quickNames || []).concat(add);
-    if (add.length || skillNew.length) saveCfg();
-    [a, h].forEach(x => { if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; } });
+    skillNew.forEach(x => { FREE.skill = FREE.skill || {}; FREE.skill[quickKey(x)] = x.skill; });
+    if (add.length) FREE.names = (FREE.names || []).concat(add);
+    if (add.length || skillNew.length) saveFree();
+    [a, h].forEach(x => { if (x.typed && x.id == null) { const i = -1; if (i >= 0) x.id = i; } });
     const bo = S.qBo || 1;
     quickNew([a.name, h.name], [a.id, h.id], [a.skill || null, h.skill || null], quickRules(mode), (S.season || {}).shape, bo > 1 ? { id: 's' + Date.now().toString(36), bo, no: 1, p: [a.name, h.name] } : null);
   }
@@ -5367,11 +5395,11 @@ const E = (() => {
   const cupById = id => (S.cupList || []).find(t => t.id === id) || null;
   const cupSave = t => Store.save('cup/' + t.id, t, 0);
   function cupLoad() {
-    if (S.cupList && S.quickList) return true;
+    if (S.cupList && S.quickList && FREE) return true;
     if (!S.cupLoading) {
       S.cupLoading = true;
-      Promise.all([S.quickList ? null : Store.list('quick').then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }), Store.list('cup').then(l => { S.cupList = (l || []).filter(t => t && t.id && t.rr); })])
-        .catch(() => { S.quickList = S.quickList || []; S.cupList = S.cupList || []; }).finally(() => { S.cupLoading = false; if (S.view === 'cup') render(); });
+      freeLoad().then(() => Promise.all([S.quickList ? null : Store.list('quick').then(l => { S.quickList = (l || []).filter(q => q && q.id && q.season); }), Store.list('cup').then(l => { S.cupList = (l || []).filter(t => t && t.id && t.rr); })])
+        .catch(() => { S.quickList = S.quickList || []; S.cupList = S.cupList || []; })).finally(() => { S.cupLoading = false; if (S.view === 'cup') render(); });
     }
     return false;
   }
@@ -5466,8 +5494,8 @@ const E = (() => {
   }
   function viewCupList() {
     const cf = S.cf = S.cf || { name: '', ps: [], bo: 3, rr: true }, n = cf.ps.length, adv = advOK(), mode = quickMode();
-    const saved = S.cfg.quickNames || [];
-    const opts = '<option value="">Choose a player…</option><optgroup label="League players">' + S.cfg.players.map((pl, i) => (pl.deleted ? '' : '<option value="p' + i + '">' + esc(nm(i)) + '</option>')).join('') + '</optgroup>' +
+    const saved = FREE.names || [];
+    const opts = '<option value="">Choose a player…</option>' +
       (saved.length ? '<optgroup label="Saved names">' + saved.map((x, i) => '<option value="n' + i + '">' + esc(x) + '</option>').join('') + '</optgroup>' : '');
     const skSel = (i, v) => (adv ? '<select class="qsk cupsk" data-i="' + i + '" aria-label="Skill"><option value="">Skill…</option>' + SKILL_LEVELS.map(l => '<option value="' + l + '"' + (+v === l ? ' selected' : '') + '>' + starText(l) + '</option>').join('') + '</select>' : '');
     const seg = (act, cur, xs) => '<div class="seg qbos">' + xs.map(([k, l]) => '<button type="button" class="' + (cur === k ? 'on' : '') + '" data-act="' + act + '" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
@@ -5541,7 +5569,7 @@ const E = (() => {
     if (!x || !x.name) { toast('Choose or type a name.'); return; }
     if (cf.ps.some(y => y.name.toLowerCase() === x.name.toLowerCase())) { toast(x.name + ' is already in.'); return; }
     if (cf.ps.length >= 64) { toast('64 players at most.'); return; }
-    if (x.typed && x.id == null) { const i = S.cfg.players.findIndex(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.name.toLowerCase()); if (i >= 0) x.id = i; }
+    if (x.typed && x.id == null) { const i = -1; if (i >= 0) x.id = i; }
     cf.ps.push({ name: x.name, id: x.id, typed: !!x.typed, skill: quickLast(x) });
     render();
     const ne = document.getElementById('qcNew'); if (ne) ne.focus();
@@ -5550,11 +5578,11 @@ const E = (() => {
     const cf = S.cf, n = cf.ps.length, mode = quickMode();
     if (![4, 8, 16, 32, 64].includes(n)) { toast('A tournament needs 4, 8, 16, 32 or 64 players.'); return; }
     if (mode === 'adv') { const miss = cf.ps.find(x => !x.skill); if (miss) { toast('Choose a skill for ' + miss.name + '.'); return; } }
-    const isLeague = x => S.cfg.players.some(pl => !pl.deleted && (pl.name || '').toLowerCase() === x.toLowerCase());
-    const add = cf.ps.filter(x => x.typed && !isLeague(x.name) && !(S.cfg.quickNames || []).some(y => y.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
-    if (add.length) S.cfg.quickNames = (S.cfg.quickNames || []).concat(add);
-    if (mode === 'adv') cf.ps.forEach(x => { S.cfg.quickSkill = S.cfg.quickSkill || {}; S.cfg.quickSkill[quickKey(x)] = x.skill; });
-    saveCfg();
+    const isLeague = () => false;
+    const add = cf.ps.filter(x => x.typed && !isLeague(x.name) && !(FREE.names || []).some(y => y.toLowerCase() === x.name.toLowerCase())).map(x => x.name);
+    if (add.length) FREE.names = (FREE.names || []).concat(add);
+    if (mode === 'adv') cf.ps.forEach(x => { FREE.skill = FREE.skill || {}; FREE.skill[quickKey(x)] = x.skill; });
+    saveFree();
     const draw = cf.ps.map((x, i) => i);
     for (let i = draw.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [draw[i], draw[j]] = [draw[j], draw[i]]; }
     const t = { id: 'c' + Date.now().toString(36), created: Date.now(), name: (cf.name || '').trim() || 'Tournament ' + ((S.cupList || []).length + 1),
@@ -6797,7 +6825,7 @@ const E = (() => {
     if (S.view === 'bracket' && !bracketOn) S.view = 'standings';
     const divsOn = L.hasDivs() || L.confCount() > 1;
     if (S.view === 'divisions' && !divsOn) S.view = 'standings';
-    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Exhibition'], ['cup', 'Tournament'], ['settings', 'Settings']];
+    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['settings', 'Settings']];
     const keepD = D; HOME_D = keepD;
     try {
       if (pastView && !S.past[S.vs]) { main = '<div class="loading">Loading Season ' + S.vs + '…</div>'; loadPast(S.vs).then(() => render()); }
@@ -6817,8 +6845,9 @@ const E = (() => {
         else main = viewHome();
       }
     } finally { D = keepD; L.use(S.season && S.season.shape); }
-    app.innerHTML = '<header class="top"><div class="wrap"><a class="brand brand-home" href="index.html" title="Back to modes">' + brandMark() + '<div><h1>' + esc(S.cfg.leagueName) + '</h1><div class="sub">Season ' + S.season.n + ' · ' + esc(currentRoundLabel()) + '</div></div></a>' +
-      '<nav class="tabs" aria-label="Pages">' + tabs.map(([k, l]) => '<button type="button" class="tab' + (S.view === k ? ' on' : '') + '" data-act="nav" data-v="' + k + '"' + (S.view === k ? ' aria-current="page"' : '') + '>' + l + '</button>').join('') + '</nav></div></header>' +
+    const free = S.view === 'quick' || S.view === 'cup';   // exhibitions and tournaments: separate from the league
+    app.innerHTML = '<header class="top"><div class="wrap"><a class="brand brand-home" href="index.html" title="Back to modes">' + brandMark() + '<div><h1>' + (free ? (S.view === 'cup' ? 'Tournament' : 'Exhibition') : esc(S.cfg.leagueName)) + '</h1><div class="sub">' + (free ? 'Not part of any league · Back to modes' : 'Season ' + S.season.n + ' · ' + esc(currentRoundLabel())) + '</div></div></a>' +
+      (free ? '' : '<nav class="tabs" aria-label="Pages">' + tabs.map(([k, l]) => '<button type="button" class="tab' + (S.view === k ? ' on' : '') + '" data-act="nav" data-v="' + k + '"' + (S.view === k ? ' aria-current="page"' : '') + '>' + l + '</button>').join('') + '</nav>') + '</div></header>' +
       '<main><div class="wrap">' + (Store.mode === 'demo' ? '<div class="banner demo">Preview league: ' + esc(window.__DL_DEMO_LABEL__ || 'simulated') + '. Look around and log rolls; nothing here saves, and your real league isn’t touched.</div>' : '') + main + '</div></main>' + (S.view === 'home' ? dayBar() : '');
     cleanHints(app);
     window.scrollTo(sx, sy);
@@ -7099,7 +7128,7 @@ const E = (() => {
       }
       case 'qrematch': quickRematch(QUICK ? QUICK.doc : (S.quickList || []).find(q => q.id === el.dataset.id)); break;
       case 'qmode': {   // switch modes in place, keeping what's picked
-        S.qMode = el.dataset.v; try { localStorage.setItem(LSK + 'qmode', S.qMode); } catch (x) { /* */ }
+        S.qMode = el.dataset.v;
         const form = el.closest('.qform'); if (form) form.classList.toggle('plain', S.qMode === 'plain');
         el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el));
         break;
@@ -7452,8 +7481,9 @@ const E = (() => {
     let t = null, v = null;
     try { t = localStorage.getItem(LSK + 'theme'); v = localStorage.getItem(LSK + 'view'); } catch (e) { /* */ }
     applyTheme(t || 'v20');
-    if (v) S.view = v;
-    if (location.hash === '#tournament') { S.view = 'cup'; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ } }
+    if (v && v !== 'quick' && v !== 'cup') S.view = v;
+    if (location.hash === '#exhibition') S.view = 'quick';
+    if (location.hash === '#tournament' || location.hash === '#exhibition') { if (location.hash === '#tournament') S.view = 'cup'; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ } }
     app.innerHTML = '<div class="wrap"><div class="loading">Loading your league…</div></div>';
     if (Cloud.on) { try { await cloudGate(); } catch (e) { console.error(e); app.innerHTML = '<div class="wrap"><div class="loading">Couldn’t reach the sign-in server. Check your internet and reload.</div></div>'; return; } app.innerHTML = '<div class="wrap"><div class="loading">Loading your league…</div></div>'; }
     await Store.init();
