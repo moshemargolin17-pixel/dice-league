@@ -685,6 +685,7 @@ html[data-design="chalk"] .board .big{font-weight:400}
 .board .side-name{display:flex;align-items:center;gap:8px;min-width:0}.board .side.r .side-name{justify-content:flex-end}.board .side-name .teamlink{min-width:0;flex:0 1 auto;width:auto;display:inline-block}.scoreboard .side.r .side-name .teamlink{margin-left:0}
 
 .teamlink .name-ser,b .name-ser,.gname .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;margin-right:6px;vertical-align:1px;display:inline-grid}
+.board .mates{font-size:12px;color:var(--muted);margin-top:2px}.board .mates b{color:var(--ink)}.board .side.r .mates{text-align:right}
 .board .side-name .name-ser{min-width:24px;height:24px;font-size:14px;margin:0}
 .tbl .name-ser{min-width:20px;height:20px;padding:0 5px;font-size:12px;display:inline-grid}.tbl td:not(:first-child) .name-ser{margin-right:6px}
 .smatch{display:flex;flex-direction:column;gap:6px}
@@ -2103,12 +2104,12 @@ const E = (() => {
     save() { return Store.write('meta/leagues', { list: this.list }, ''); },
     setActive(id) { try { localStorage.setItem(LSK + 'activeLeague', id); } catch (e) { /* */ } },
     nameOf(x) { return x.id === this.id ? S.cfg.leagueName : x.name || 'My league'; },
-    syncName() { const e = this.list.find(x => x.id === this.id); if (e) e.name = S.cfg.leagueName; }
+    syncName() { if (!S.cfg) return; const e = this.list.find(x => x.id === this.id); if (e) e.name = S.cfg.leagueName; }
   };
-  async function leagueGo(id, make) {
+  async function leagueGo(id, make, mode) {
     while (Store.pending()) await new Promise(r => setTimeout(r, 50));
     Leagues.syncName();
-    if (make) Leagues.list.push({ id, name: make });
+    if (make) Leagues.list.push(Object.assign({ id, name: make }, mode === '2v2' ? { mode } : {}));
     try { await Leagues.save(); } catch (e) { console.error(e); toast('Could not save the league list. Check your connection.'); return; }
     Leagues.setActive(id);
     location.reload();
@@ -2142,10 +2143,11 @@ const E = (() => {
   const saveSeason = () => { if (!QUICK) Store.save(seasonPath(S.season.n), S.season, 0); };
   const saveDay = (d, delay) => (QUICK ? Store.save('quick/' + QUICK.doc.id, QUICK.doc, delay || 0) : Store.save(dayPath(S.season.n, d), S.days[d], delay || 0));
 
-  function defaultConfig() {
+  function defaultConfig(mode) {
     const players = [];
-    for (let p = 0; p < 30; p++) players.push({ name: 'Player ' + (p + 1) });
+    for (let p = 0; p < 30; p++) players.push(mode === '2v2' ? { name: 'Team ' + (p + 1), members: [{ name: 'Player ' + (2 * p + 1), lvl: 3 }, { name: 'Player ' + (2 * p + 2), lvl: 3 }] } : { name: 'Player ' + (p + 1) });
     return {
+      ...(mode === '2v2' ? { mode } : {}),
       v: 1, leagueName: 'Dice League', theme: 'mono',
       confNames: ['East', 'West'],
       divNames: ['Atlantic', 'Central', 'Southeast', 'Northwest', 'Pacific', 'Southwest'],
@@ -2165,15 +2167,19 @@ const E = (() => {
     if (!cfg.seed) cfg.seed = String(Date.now());
     const taken = new Set(cfg.players.map(pl => pl.short).filter(Boolean));
     cfg.players.forEach((pl, i) => {
-      const dn = /^Team (\d+)$/.exec(pl.name || '');   // default names go back to "Player 7"
+      const dn = cfg.mode !== '2v2' && /^Team (\d+)$/.exec(pl.name || '');   // default names go back to "Player 7"
       if (dn) pl.name = 'Player ' + dn[1];
+      if (cfg.mode === '2v2') {   // a team: captain first, then the teammate
+        const m = Array.isArray(pl.members) ? pl.members : [];
+        pl.members = [0, 1].map(k => ({ name: String((m[k] && m[k].name) || 'Player ' + (2 * i + k + 1)).slice(0, 28), lvl: Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].lvl) || 3))) }));
+      }
       pl.rating = Math.max(1, Math.min(10, Math.round(+pl.rating || 5)));
       // Keep the original rating for seasons played under the old rules.
       pl.skillLevel = Math.max(1, Math.min(5, Math.round(+pl.skillLevel || (6 - Math.ceil(pl.rating / 2)))));
       if (!pl.rh) pl.rh = E.initRhythm(L.hashStr((cfg.seed || 'league') + ':' + i + ':' + pl.name));
       if (!pl.short) { pl.short = autoShort(pl.name, taken); pl.shortAuto = true; taken.add(pl.short); }
     });
-    Object.values(cfg.history || {}).forEach(h => (h.rows || []).forEach(r => { const m = /^Team (\d+)$/.exec(r.name || ''); if (m) r.name = 'Player ' + m[1]; }));
+    if (cfg.mode !== '2v2') Object.values(cfg.history || {}).forEach(h => (h.rows || []).forEach(r => { const m = /^Team (\d+)$/.exec(r.name || ''); if (m) r.name = 'Player ' + m[1]; }));
     return cfg;
   }
   function newSeasonDoc(n, roster, shape) {
@@ -2187,7 +2193,7 @@ const E = (() => {
       day: { cur: 1, active: false, startedAt: null, lastFinalAt: null },
       shifts: [],
       post: { seeds: {}, series: [], games: [] }, champion: null, createdAt: Date.now(),
-      rules: clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
+      rules: is2() ? Object.assign(clone(E.RULES_V7), { adv: false }) : clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
     };
   }
 
@@ -2275,6 +2281,22 @@ const E = (() => {
   const seatOf = id => seatIn(D, id);
   const nm = id => (S.cfg.players[id] && S.cfg.players[id].name) || 'Player ' + (id + 1);
   const snm = id => (S.cfg.players[id] && S.cfg.players[id].short) || 'P' + (id + 1);
+  /* ---------- 2 vs 2: before each roll a hidden 7-sided die picks which teammate the roll's points go to ----------
+     The captain gets 4 of the 7 numbers (5 on the last roll of a quarter or overtime). A captain 2 or 3 stars better gets 5 (6 on the last roll);
+     4 stars better (5 stars with 1 star) gets 6 every roll. A teammate better than the captain doesn't change the default. */
+  const is2 = () => !!(S.cfg && S.cfg.mode === '2v2');
+  const capNums = (team, last) => { const m = team.members, d = m[1].lvl - m[0].lvl; return d >= 4 ? 6 : d >= 2 ? (last ? 6 : 5) : (last ? 5 : 4); };
+  const d7 = key => { let h = L.hashStr(key); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return ((h >>> 0) % 7) + 1; };   // the same roll always lands the same way, and nobody sees it
+  // points each member scored in a game: { a: [captain, teammate], h: [...] }
+  function mateSplit(g, n, ru) {
+    const out = { a: [0, 0], h: [0, 0] }, ta = S.cfg.players[g.pa], th = S.cfg.players[g.ph];
+    (g.rolls || []).forEach((r, i) => {
+      const pr = L.periodOf(i, ru), last = pr.k === pr.len - 1;
+      [['a', ta, r[0]], ['h', th, r[1]]].forEach(([sd, tm, pts]) => { if (!tm || !tm.members || !pts) return; out[sd][d7(n + '|' + g.id + '|' + i + '|' + sd) <= capNums(tm, last) ? 0 : 1] += pts; });
+    });
+    return out;
+  }
+  const mateLine = (g, sd) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = mateSplit(g, D.season.n, D.ru)[sd]; return tm && tm.members ? '<div class="mates">' + tm.members.map((m, k) => esc(m.name) + (k ? '' : ' <small>C</small>') + ' <b class="num">' + x[k] + '</b>').join(' · ') + '</div>' : ''; };
   const guestP = lvl => ({ skillLevel: lvl || 3, rating: 2 * (6 - (lvl || 3)), type: 'n' });
   const P = p => { if (!QUICK) return S.cfg.players[pid(p)]; const d = QUICK.doc, lvl = d.skill && d.skill[p], pl = d.pids[p] != null && S.cfg.players[d.pids[p]]; return pl ? (lvl ? Object.assign({}, pl, { skillLevel: lvl, rating: 2 * (6 - lvl) }) : pl) : guestP(lvl); };
   const pname = p => (QUICK ? QUICK.doc.names[p] || '' : nm(pid(p)));
@@ -3921,6 +3943,14 @@ const E = (() => {
       if (L.confOf(g.a) === L.confOf(g.h)) { if (won) cw++; else cl++; } else { if (won) iw++; else il++; }
     });
     const last10 = res.slice(-10), gp = w + l, avgTxt = (v, n) => (n ? (v / n).toFixed(1) : '—');
+    const matesPanel = (() => {
+      if (!is2() || !pl.members) return '';
+      const pts = [0, 0], hi = [0, 0]; let n = 0;
+      mineAll.forEach(({ g, d, n: sn }) => { const x = mateSplit(g, sn, d.ru)[g.pa === id ? 'a' : 'h']; n++; [0, 1].forEach(k => { pts[k] += x[k]; hi[k] = Math.max(hi[k], x[k]); }); });
+      const tot = pts[0] + pts[1];
+      return '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Players</h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Skill</th><th>Points</th><th>Per game</th><th>Share</th><th>High</th></tr>' +
+        pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div></div>';
+    })();
     const signed = (v, n) => { if (!n) return '—'; const x = v / n; return '<span class="' + (x > 0 ? 'pos' : x < 0 ? 'neg' : '') + '">' + (x > 0 ? '+' : '') + x.toFixed(1) + '</span>'; };
     let out = head;
     if (career) {
@@ -3935,6 +3965,7 @@ const E = (() => {
       const ppgRank = r.gp ? 1 + played.filter(x => x.pf / x.gp > r.pf / g1).length : 0, oppRank = r.gp ? 1 + played.filter(x => x.pa / x.gp < r.pa / g1).length : 0;
       out += '<div class="panel"><div class="kv">' + kv('Record', r.w + '–' + r.l) + kv('Win %', fmtPct(r.pct)) + kv('Streak', r.streak) + kvr('Points / game', r.gp ? (r.pf / g1).toFixed(1) : '—', ppgRank) + kvr('Allowed / game', r.gp ? (r.pa / g1).toFixed(1) : '—', oppRank) + kv('Average margin', signed(pSit.mg, gp)) + kv('Margin of victory', pSit.wins ? '+' + (pSit.mw / pSit.wins).toFixed(1) : '—') + kv(LEAD_W + ' ahead / game', pSit.gp ? fmtLead(pSit.tl / pSit.gp) : '—') + '</div></div>';
     }
+    out += matesPanel;
     out += '<section class="cols"><div class="panel"><h3 class="h3">Splits</h3><div class="tscroll"><table class="tbl"><tr><th class="l">Split</th><th>W–L</th></tr>' +
       [['Home', pSit.hm[0], pSit.hm[1]], ['Away', pSit.aw[0], pSit.aw[1]], ['Division', dw, dl], ['Conference', cw, cl], ['Interconference', iw, il], ['Last 10', last10.filter(Boolean).length, last10.filter(x => !x).length]].map(x => '<tr><td class="l">' + x[0] + '</td><td>' + x[1] + '–' + x[2] + '</td></tr>').join('') +
       SIT_COLS.filter(([k]) => k !== 'hm' && k !== 'aw').map(([k, lb, t]) => '<tr><td class="l" title="' + esc(t) + '">' + lb + '</td><td>' + (Array.isArray(pSit[k]) ? pSit[k][0] + '–' + pSit[k][1] : pSit[k]) + '</td></tr>').join('') + '</table></div></div>' +
@@ -5361,9 +5392,9 @@ const E = (() => {
     let out = '<div class="shead"><h2 class="h2">Settings</h2></div>';
     out += helpPanel();
     out += '<div class="panel"><div class="form"><h3 class="h3">Leagues</h3><div class="note">Each league has its own players, seasons and games. Switching reloads the page.</div><div class="lgwrap">' +
-      Leagues.list.map(x => '<div class="lgrow"><div><b>' + esc(Leagues.nameOf(x)) + '</b>' + (x.id === Leagues.id ? ' <span class="muted">· open now</span>' : '') + '</div>' +
+      Leagues.list.map(x => '<div class="lgrow"><div><b>' + esc(Leagues.nameOf(x)) + '</b>' + ((x.id === Leagues.id ? is2() : x.mode === '2v2') ? ' <span class="muted">· 2 vs 2</span>' : '') + (x.id === Leagues.id ? ' <span class="muted">· open now</span>' : '') + '</div>' +
         (x.id === Leagues.id ? '' : '<div class="lgbtns"><button type="button" class="btn sm primary" data-act="lgswitch" data-v="' + x.id + '">Open</button><button type="button" class="btn sm danger" data-act="lgdelete" data-v="' + x.id + '">' + (S.confirm === 'lgdel' + x.id ? 'Tap again to delete' : 'Delete') + '</button></div>') + '</div>').join('') + '</div>' +
-      '</div><form class="form" data-form="newleague" style="margin-top:12px"><div class="frow"><div class="field"><label for="newLg">New league</label><input type="text" id="newLg" maxlength="40" placeholder="League name"></div></div><div><button type="submit" class="btn primary">Create league</button></div></form></div>';
+      '</div><form class="form" data-form="newleague" style="margin-top:12px"><div class="frow"><div class="field"><label for="newLg">New league</label><input type="text" id="newLg" maxlength="40" placeholder="League name"></div><div class="field short"><label for="newLgMode">Type</label><select id="newLgMode"><option value="1v1">1 vs 1</option><option value="2v2">2 vs 2</option></select></div></div><div><button type="submit" class="btn primary">Create league</button></div></form></div>';
     out += '<div class="panel"><h3 class="h3" style="margin-bottom:10px">Design</h3><div class="themes">' + DESIGNS.map(d =>
       '<button type="button" class="theme' + (c.theme === d.id ? ' on' : '') + '" data-act="theme" data-v="' + d.id + '" aria-pressed="' + (c.theme === d.id) + '">' +
       '<div class="sw" style="background:' + d.sw[0] + '"><span style="background:' + d.sw[2] + ';color:' + d.sw[1] + ';font-family:\'' + d.sw[3] + '\',sans-serif">112</span><span style="background:' + d.sw[2] + ';color:' + d.sw[1] + ';font-family:\'' + d.sw[3] + '\',sans-serif;opacity:.55">97</span></div>' +
@@ -5375,6 +5406,7 @@ const E = (() => {
       (L.confCount() > 1 ? '<div class="frow">' + confList().map(i => '<div class="field"><label for="conf' + i + '">Conference ' + (i + 1) + '</label><input type="text" id="conf' + i + '" value="' + esc(c.confNames[i] || (i ? 'West' : 'East')) + '" maxlength="24"></div>').join('') + '</div>' : '') +
       (L.hasDivs() ? '<div class="frow">' + divList().map(i => '<div class="field"><label for="div' + i + '">Division ' + (i + 1) + (L.confCount() > 1 ? ' (' + confName(L.confOf(L.divIds(i)[0])) + ')' : '') + '</label><input type="text" id="div' + i + '" value="' + esc(c.divNames[i] || 'Division ' + (i + 1)) + '" maxlength="24"></div>').join('') + '</div>' : '') +
       '<div><button type="submit" class="btn primary">Save names</button></div></form></div>';
+    if (is2()) out += teamsPanel2(); else
     out += '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Players</h3>' + tip('<span class="note">' + TIPS.skill + '</span>') + '</div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Name</th><th class="l">Short name</th><th class="l">This season</th><th>Skill</th><th></th></tr>' +
       c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p); return '<tr><td class="l">' + (p + 1) + '</td><td class="l"><input type="text" class="nm" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Name of player ' + (p + 1) + '"></td><td class="l"><input type="text" class="sh" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name of player ' + (p + 1) + '"></td><td class="l">' + (seat >= 0 ? (groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + '</td><td><select id="psk' + p + '" aria-label="Skill in stars, 5 is best">' + SKILL_LEVELS.map(v => '<option value="' + v + '"' + (pl.skillLevel === v ? ' selected' : '') + ' aria-label="' + starWord(v) + '">' + starText(v) + '</option>').join('') + '</select></td><td>' + (seat < 0 ? '<button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</td></tr>'; }).join('') + '</table></div><button type="submit" class="btn primary">Save players</button></form>' +
       '<form class="form addplayer" data-form="addplayer"><h3 class="h3">Add a player</h3><div class="frow"><div class="field"><label for="addName">Name</label><input type="text" id="addName" maxlength="28"></div><div class="field short"><label for="addShort">Short name</label><input type="text" id="addShort" maxlength="4" placeholder="Auto"></div><div class="field short"><label for="addSkill">Skill</label><select id="addSkill">' + SKILL_LEVELS.map(v => '<option value="' + v + '"' + (v === 3 ? ' selected' : '') + ' aria-label="' + starWord(v) + '">' + starText(v) + '</option>').join('') + '</select></div></div><div><button type="submit" class="btn">Add player</button></div><div class="note">Up to 4 letters for the short name, like GSW. New players keep their profile for good and can play starting next season.</div></form></div>';
@@ -5398,6 +5430,28 @@ const E = (() => {
     out += '<div class="panel"><div class="form"><h3 class="h3">Reset</h3>' +
       '<div class="frow"><button type="button" class="btn danger" data-act="resetseason">' + (S.confirm === 'resetseason' ? 'Tap again to restart Season ' + S.season.n : 'Restart season') + '</button><button type="button" class="btn danger" data-act="reset">' + (S.confirm === 'reset' ? 'Tap again to erase everything' : 'Reset league') + '</button></div><div class="note">Restart season erases the games of Season ' + S.season.n + ' and starts it again from Day 1 with the same schedule; players, settings and earlier seasons stay. Reset league erases all seasons, games and settings and starts a fresh Season 1.</div></div></div>';
     return '<div class="stack" style="gap:16px">' + out + '</div>';
+  }
+  // 2 vs 2: every player's scoring this season (defense is a team stat, so it's on the team pages)
+  function viewMates() {
+    const rows = [];
+    D.rows.forEach((r, seat) => { const id = pid(seat), tm = S.cfg.players[id]; if (!tm || !tm.members) return; tm.members.forEach((m, k) => rows.push({ id, k, m, seat, gp: 0, pts: 0, hi: 0 })); });
+    const at = (id, k) => rows.find(x => x.id === id && x.k === k);
+    D.games.forEach(g => { if (!g.st.final || g.type !== 'reg') return; const x = mateSplit(g, D.season.n, D.ru); [['a', g.pa], ['h', g.ph]].forEach(([sd, id]) => [0, 1].forEach(k => { const r = at(id, k); if (r) { r.gp++; r.pts += x[sd][k]; r.hi = Math.max(r.hi, x[sd][k]); } })); });
+    const sortK = S.mSort || 'ppg', val = r => (sortK === 'pts' ? r.pts : sortK === 'hi' ? r.hi : r.gp ? r.pts / r.gp : -1);
+    rows.sort((a, b) => val(b) - val(a) || a.m.name.localeCompare(b.m.name));
+    const th = (k, l) => '<th class="sort' + (sortK === k ? ' on' : '') + '" data-act="msort" data-v="' + k + '">' + l + '</th>';
+    return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Players</h2>' + seasonPicker() + '</div><div class="panel"><div class="tscroll"><table class="tbl"><tr><th>#</th><th class="l">Player</th><th class="l">Team</th><th>GP</th>' + th('pts', 'Points') + th('ppg', 'PPG') + th('hi', 'High') + '</tr>' +
+      rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td class="l">' + esc(r.m.name) + (r.k ? '' : ' <small class="muted">C</small>') + '</td><td class="l">' + teamLink(r.seat) + '</td><td>' + r.gp + '</td><td>' + r.pts + '</td><td>' + (r.gp ? (r.pts / r.gp).toFixed(1) : '—') + '</td><td>' + r.hi + '</td></tr>').join('') + '</table></div><p class="pmuted" style="margin:8px 0 0">Regular season. C is the team captain.</p></div></div>';
+  }
+  // 2 vs 2: each team's name, short name, captain and teammate with their skill
+  function teamsPanel2() {
+    const c = S.cfg, sk = (id, v) => '<select id="' + id + '" aria-label="Skill in stars, 5 is best">' + SKILL_LEVELS.map(x => '<option value="' + x + '"' + (v === x ? ' selected' : '') + ' aria-label="' + starWord(x) + '">' + starText(x) + '</option>').join('') + '</select>';
+    return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3><span class="note">Each roll, a hidden 7-sided die picks who scores: the captain gets 4 of 7 (5 on the last roll of a quarter), more when they’re 2+ stars better.</span></div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Team</th><th class="l">Short</th><th class="l">Captain</th><th>Skill</th><th class="l">Teammate</th><th>Skill</th><th class="l">This season</th><th></th></tr>' +
+      c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p), m = pl.members; return '<tr><td class="l">' + (p + 1) + '</td><td class="l"><input type="text" class="nm" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Team ' + (p + 1) + ' name"></td><td class="l"><input type="text" class="sh" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name"></td>' +
+        '<td class="l"><input type="text" class="nm" id="pm0n' + p + '" value="' + esc(m[0].name) + '" maxlength="28" aria-label="Captain"></td><td>' + sk('pm0s' + p, m[0].lvl) + '</td><td class="l"><input type="text" class="nm" id="pm1n' + p + '" value="' + esc(m[1].name) + '" maxlength="28" aria-label="Teammate"></td><td>' + sk('pm1s' + p, m[1].lvl) + '</td>' +
+        '<td class="l">' + (seat >= 0 ? (groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + '</td><td>' + (seat < 0 ? '<button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</td></tr>'; }).join('') + '</table></div><button type="submit" class="btn primary">Save teams</button></form>' +
+      '<form class="form addplayer" data-form="addplayer"><h3 class="h3">Add a team</h3><div class="frow"><div class="field"><label for="addName">Team name</label><input type="text" id="addName" maxlength="28"></div><div class="field short"><label for="addShort">Short name</label><input type="text" id="addShort" maxlength="4" placeholder="Auto"></div></div>' +
+      '<div class="frow"><div class="field"><label for="addM0">Captain</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Skill</label>' + sk('addM0s', 3) + '</div><div class="field"><label for="addM1">Teammate</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Skill</label>' + sk('addM1s', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
   }
   // who plays this season: 30 seats, 5 to a division. Choosing someone already seated swaps the two.
   function identityRoster() { return Array.from({ length: L.N }, (_, i) => i); }
@@ -5631,7 +5685,7 @@ const E = (() => {
     const nameLink = p => QUICK ? '<span class="teamlink">' + esc(pname(p)) + '</span>' : '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
     const serLine = (() => { if (qs) return qSerText(qSerState(QUICK.doc, QUICK.doc.ser.no)); if (!si0) return ''; const a = si0.wh, b = si0.wl, need = L.winsNeeded(x.bo), lead = a > b ? x.hi : x.lo;
       return Math.max(a, b) >= need ? esc(sname(lead)) + ' wins ' + Math.max(a, b) + '–' + Math.min(a, b) : a === b ? 'Series tied ' + a + '–' + b : esc(sname(lead)) + ' leads ' + Math.max(a, b) + '–' + Math.min(a, b); })();
-    let body = gameNotePanel(gg) + '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + nameLink(gg.a) + serChip(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small><div class="big">' + st.a + '</div></div>' +
+    let body = gameNotePanel(gg) + '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + nameLink(gg.a) + serChip(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small>' + (is2() && !QUICK ? mateLine(gg, 'a') : '') + '<div class="big">' + st.a + '</div></div>' +
       '<div class="mid">' + (!st.n && onToday(gg) && !gameStarted(gg) ? '<button type="button" class="btn primary startgame" data-act="startgame">Start Game</button>' : '<span class="mid-st">' + esc(st.n ? (st.final ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') : st.label) : gameStarted(gg) ? 'Tip-off' : (tipsOn() ? 'Not started' : '')) + '</span>') +
       // series wins as of this game, each on its player's side: away left, home right
       (serLine ? '<div class="mid-ser">' + serLine + '</div>' : '') +
@@ -5649,7 +5703,7 @@ const E = (() => {
         return ls ? '<div class="ls-row">' + ls + '</div>' : '';
       })() +
       '</div>' +
-      '<div class="side r"><div class="side-name">' + serChip(gg.h) + nameLink(gg.h) + '</div><small>' + recStreak(gg, gg.h) + '</small><div class="big">' + st.h + '</div></div></div></div>';
+      '<div class="side r"><div class="side-name">' + serChip(gg.h) + nameLink(gg.h) + '</div><small>' + recStreak(gg, gg.h) + '</small>' + (is2() && !QUICK ? mateLine(gg, 'h') : '') + '<div class="big">' + st.h + '</div></div></div></div>';
     // a playoff game shows its playoff series, with a switch to the regular-season series
     // before the series has a game played, the season series shows first; once it starts, the playoff series
     const serStarted = x && seriesInfo(D, x).games.some(z => z.st.n || z.st.final);
@@ -5817,7 +5871,7 @@ const E = (() => {
     if (S.view === 'bracket' && !bracketOn) S.view = 'standings';
     const divsOn = L.hasDivs() || L.confCount() > 1;
     if (S.view === 'divisions' && !divsOn) S.view = 'standings';
-    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', 'Players'], ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Exhibition'], ['cup', 'Tournament'], ['settings', 'Settings']];
+    const tabs = [['home', 'Home'], ['games', 'Games'], ['standings', 'Standings'], ...(bracketOn ? [['bracket', 'Bracket']] : []), ['teams', is2() ? 'Teams' : 'Players'], ...(is2() ? [['mates', 'Players']] : []), ...(divsOn ? [['divisions', L.hasDivs() ? 'Divisions' : 'Conferences']] : []), ['stats', 'Stats'], ['quick', 'Exhibition'], ['cup', 'Tournament'], ['settings', 'Settings']];
     const keepD = D; HOME_D = keepD;
     try {
       if (pastView && !S.past[S.vs]) { main = '<div class="loading">Loading Season ' + S.vs + '…</div>'; loadPast(S.vs).then(() => render()); }
@@ -5829,6 +5883,7 @@ const E = (() => {
         else if (S.view === 'games') main = viewGames();
         else if (S.view === 'setup') { if (S.setup) L.use(S.setup.shape); main = viewSetup(); }
         else if (S.view === 'teams') main = viewTeams();
+        else if (S.view === 'mates' && is2()) main = viewMates();
         else if (S.view === 'stats') main = viewStats();
         else if (S.view === 'wrapup') main = viewWrapup();
         else if (S.view === 'settings') main = viewSettings();
@@ -6053,6 +6108,7 @@ const E = (() => {
       case 'scope': S.statsScope = el.dataset.v; render(); break;
       case 'qstart': quickStart(); break;
       case 'cupadd': cupAdd(); break;
+      case 'msort': S.mSort = el.dataset.v; render(); break;
       case 'cuprm': if (S.cf) { S.cf.ps.splice(+el.dataset.i, 1); render(); } break;
       case 'cuprr': if (S.cf) { S.cf.rr = el.dataset.v === '1'; render(); } break;
       case 'cupbo': if (S.cf) { S.cf.bo = +el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); } break;
@@ -6184,7 +6240,7 @@ const E = (() => {
       saveCfg(); S.lsDraft = null; refresh(); render();
       return;
     }
-    if (f.dataset.form === 'newleague') { const nm = (document.getElementById('newLg').value || '').trim().slice(0, 40); if (!nm) { toast('Type a name for the new league.'); return; } leagueGo('l' + Date.now().toString(36), nm); return; }
+    if (f.dataset.form === 'newleague') { const nm = (document.getElementById('newLg').value || '').trim().slice(0, 40); if (!nm) { toast('Type a name for the new league.'); return; } leagueGo('l' + Date.now().toString(36), nm, (document.getElementById('newLgMode') || {}).value); return; }
     const c = S.cfg;
     if (f.dataset.form === 'league') {
       c.leagueName = (document.getElementById('lgName').value || '').trim() || 'Dice League';
@@ -6202,6 +6258,7 @@ const E = (() => {
         if (short && short !== pl.short) { pl.short = short; delete pl.shortAuto; }
         else if (!short || (pl.shortAuto && pl.name !== oldName)) { pl.short = autoShort(pl.name, new Set(c.players.filter(o => o !== pl).map(o => o.short))); pl.shortAuto = true; }
         const sk = document.getElementById('psk' + p); if (sk) pl.skillLevel = Math.max(1, Math.min(5, parseInt(sk.value, 10) || 3));
+        if (pl.members) [0, 1].forEach(k => { const n = document.getElementById('pm' + k + 'n' + p), v = document.getElementById('pm' + k + 's' + p); if (n) pl.members[k].name = (n.value || '').trim().slice(0, 28) || pl.members[k].name; if (v) pl.members[k].lvl = Math.max(1, Math.min(5, parseInt(v.value, 10) || 3)); });
       });
       if (D.ru.skillCalls) {
         const touchedDays = new Set();
@@ -6214,10 +6271,21 @@ const E = (() => {
         touchedDays.forEach(day => saveDay(day));
       }
       saveCfg(); refresh(); render();
-      toast('Players saved.');
+      toast(is2() ? 'Teams saved.' : 'Players saved.');
     } else if (f.dataset.form === 'addplayer') {
       const name = (document.getElementById('addName').value || '').trim().slice(0, 28);
-      if (!name) { toast('Type a name for the new player.'); return; }
+      if (!name) { toast(is2() ? 'Type a name for the new team.' : 'Type a name for the new player.'); return; }
+      if (is2()) {
+        const m0 = (document.getElementById('addM0').value || '').trim().slice(0, 28), m1 = (document.getElementById('addM1').value || '').trim().slice(0, 28);
+        if (!m0 || !m1) { toast('Type the captain and the teammate.'); return; }
+        const short2 = (document.getElementById('addShort').value || '').trim().slice(0, 4).toUpperCase();
+        const t2 = { name, members: [{ name: m0, lvl: +document.getElementById('addM0s').value || 3 }, { name: m1, lvl: +document.getElementById('addM1s').value || 3 }] };
+        if (short2) t2.short = short2;
+        const tf2 = document.querySelector('form[data-form=teams]'); if (tf2) tf2.requestSubmit();
+        c.players.push(t2); normPlayers(c); saveCfg(); render();
+        toast(name + ' added. They can play starting next season.');
+        return;
+      }
       const short = (document.getElementById('addShort').value || '').trim().slice(0, 4).toUpperCase();
       const pl = { name, skillLevel: Math.max(1, Math.min(5, parseInt(document.getElementById('addSkill').value, 10) || 3)) };
       if (short) pl.short = short;
@@ -6436,13 +6504,23 @@ const E = (() => {
     if (Cloud.on) { try { await cloudGate(); } catch (e) { console.error(e); app.innerHTML = '<div class="wrap"><div class="loading">Couldn’t reach the sign-in server. Check your internet and reload.</div></div>'; return; } app.innerHTML = '<div class="wrap"><div class="loading">Loading your league…</div></div>'; }
     await Store.init();
     try { await Leagues.load(); } catch (e) { console.error(e); }
+    if (location.hash === '#2v2') {
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* */ }
+      const cur = Leagues.list.find(x => x.id === Leagues.id);
+      if (!cur || cur.mode !== '2v2') {
+        const two = Leagues.list.find(x => x.mode === '2v2');
+        if (two) { Leagues.setActive(two.id); location.reload(); return; }
+        await leagueGo('l' + Date.now().toString(36), '2 vs 2 League', '2v2'); return;
+      }
+    }
     let fresh = false;   // a brand-new online account: show the tutorial once
     try {
       let cfg = await Store.get('league/config');
       if (!cfg) {
         fresh = Store.mode === 'cloud' && !Store.px;
-        S.cfg = normPlayers(defaultConfig()); S.cfg.theme = t || 'mono';
-        const ent = Leagues.list.find(x => x.id === Leagues.id); if (ent && ent.name) S.cfg.leagueName = ent.name;
+        const ent = Leagues.list.find(x => x.id === Leagues.id);
+        S.cfg = normPlayers(defaultConfig(ent && ent.mode)); S.cfg.theme = t || 'mono';
+        if (ent && ent.name) S.cfg.leagueName = ent.name;
         S.season = newSeasonDoc(1); S.days = {};
         await Store.write('league/config', S.cfg);
         await Store.write(seasonPath(1), S.season);
