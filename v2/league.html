@@ -1898,6 +1898,7 @@ const E = (() => {
 
   /* ---------- automatic calls ---------- */
   // decide new calls when `len` rolls are logged. Returns array of new calls.
+  const CALL_SLACK = 5;   // rolls of slack in the late catch-up: all calls get used in regulation about 6 games in 10
   function autoDecide(gameId, len, rolls, calls, allow, info, rules) {
     // info: {a:{rating, rh}, h:{rating, rh}}
     const out = [];
@@ -1950,13 +1951,14 @@ const E = (() => {
           t = diff <= -4 ? (u2 < 0.75 ? 'o' : 'd') : diff >= 4 ? (u2 < 0.75 ? 'd' : 'o') : (u2 < op ? 'o' : 'd');
         }
         if (taken(all, side, t, r)) { if (pool === 'x' || pool === 'f') { t = t === 'o' ? 'd' : 'o'; if (taken(all, side, t, r)) return; } else return; }
-        const free = pool === 'f' ? slots * 2 : slots; // flex calls can use both re-roll slots of a roll
-        const force = pool === 'f' ? lf.f + Math.max(0, lf.x) >= slots : n >= slots;
+        // calls pick up late if they're behind, but with slack and never forced: most games use them all in regulation,
+        // some leave a few for overtime
+        const free = (pool === 'f' ? 2 : 1) * (slots + CALL_SLACK);
         if (pool === 'f' && lf.f <= 0) return;
         const p = Math.min(0.95, (n / free) * W);
         const u = (L.hashStr(gameId + ':' + len + ':' + side + ':' + pool + pi) % 100000) / 100000;
         const u3 = (L.hashStr(gameId + ':' + len + ':' + r + ':' + side + ':' + pool + pi) % 100000) / 100000;
-        if (force || (r === len + rules.lead ? u : u3) < p) { const c = { s: side, t, r, m: len, src: 'a', k }; all.push(c); out.push(c); if (pool === 'f') lf.f--; }
+        if ((r === len + rules.lead ? u : u3) < p) { const c = { s: side, t, r, m: len, src: 'a', k }; all.push(c); out.push(c); if (pool === 'f') lf.f--; }
       });
       });
     });
@@ -2036,7 +2038,7 @@ const E = (() => {
   }
   return {
     RULES_V1, RULES_V2, RULES_V3, RULES_V4, RULES_V5, RULES_V6, RULES_V7, rulesOf, openCalls, edge, allowance, used, left, canCall, taken,
-    initRhythm, learn, autoDecide, raceMarks, FACES
+    initRhythm, learn, autoDecide, raceMarks, FACES, CALL_SLACK
   };
 })();
 

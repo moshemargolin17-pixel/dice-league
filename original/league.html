@@ -1746,6 +1746,7 @@ const E = (() => {
 
   /* ---------- automatic calls ---------- */
   // decide new calls when `len` rolls are logged. Returns array of new calls.
+  const CALL_SLACK = 5;   // rolls of slack in the late catch-up: all calls get used in regulation about 6 games in 10
   function autoDecide(gameId, len, rolls, calls, allow, info, rules) {
     // info: {a:{rating, rh}, h:{rating, rh}}
     const out = [];
@@ -1798,13 +1799,14 @@ const E = (() => {
           t = diff <= -4 ? (u2 < 0.75 ? 'o' : 'd') : diff >= 4 ? (u2 < 0.75 ? 'd' : 'o') : (u2 < op ? 'o' : 'd');
         }
         if (taken(all, side, t, r)) { if (pool === 'x' || pool === 'f') { t = t === 'o' ? 'd' : 'o'; if (taken(all, side, t, r)) return; } else return; }
-        const free = pool === 'f' ? slots * 2 : slots; // flex calls can use both re-roll slots of a roll
-        const force = pool === 'f' ? lf.f + Math.max(0, lf.x) >= slots : n >= slots;
+        // calls pick up late if they're behind, but with slack and never forced: most games use them all in regulation,
+        // some leave a few for overtime
+        const free = (pool === 'f' ? 2 : 1) * (slots + CALL_SLACK);
         if (pool === 'f' && lf.f <= 0) return;
         const p = Math.min(0.95, (n / free) * W);
         const u = (L.hashStr(gameId + ':' + len + ':' + side + ':' + pool + pi) % 100000) / 100000;
         const u3 = (L.hashStr(gameId + ':' + len + ':' + r + ':' + side + ':' + pool + pi) % 100000) / 100000;
-        if (force || (r === len + rules.lead ? u : u3) < p) { const c = { s: side, t, r, m: len, src: 'a', k }; all.push(c); out.push(c); if (pool === 'f') lf.f--; }
+        if ((r === len + rules.lead ? u : u3) < p) { const c = { s: side, t, r, m: len, src: 'a', k }; all.push(c); out.push(c); if (pool === 'f') lf.f--; }
       });
       });
     });
@@ -1884,7 +1886,7 @@ const E = (() => {
   }
   return {
     RULES_V1, RULES_V2, RULES_V3, RULES_V4, RULES_V5, RULES_V6, RULES_V7, rulesOf, openCalls, edge, allowance, used, left, canCall, taken,
-    initRhythm, learn, autoDecide, raceMarks, FACES
+    initRhythm, learn, autoDecide, raceMarks, FACES, CALL_SLACK
   };
 })();
 
@@ -2374,7 +2376,7 @@ const E = (() => {
     return lf;
   }
   // automatic calls: each player has hidden hot spells (a rhythm by quarter, like 1 vs 1) that set when his calls come, but a call
-  // only goes on a roll its player shoots, paced by his expected shots, so none are wasted. Defense on a player follows the
+  // only goes on a roll its player shoots, paced by his expected shots with some slack late (leftovers carry into overtime), and none are wasted. Defense on a player follows the
   // defending team's rhythm. Leftovers go in overtime.
   const rh2 = (key) => E.initRhythm(L.hashStr((S.cfg.seed || 'league') + ':2v2:' + key));
   function auto2(g, len, rolls, calls, al, n, ru) {
@@ -2390,7 +2392,7 @@ const E = (() => {
         if (len < 24 && r > 23) return;
         const lf = left2(g, al, all, side, len), q = Math.min(3, Math.floor(r / 6));
         const shooter = sd => shooterOf(g, n, ru, r, sd), share = (t2, k) => { const mm = t2.members, d = Math.abs(mm[0].lvl - mm[1].lvl); if (!d) return 0.5; const b = betterNums(d, false) / 7; return (mm[0].lvl < mm[1].lvl) === (k === 0) ? b : 1 - b; };
-        const slotsFor = (t2, k) => r >= 24 ? 1 : Math.max(1, Math.ceil((24 - r) * share(t2, k)));   // his shots still to come, about
+        const slotsFor = (t2, k) => Math.max(1, (24 - r + E.CALL_SLACK) * share(t2, k));   // his shots still to come, about, plus slack: no rush late
         const heat = rh => { const mean = rh.q.reduce((x, y) => x + y, 0) / 4; let W = rh.q[q] / mean; if (diff <= -6) W *= rh.tr; else if (diff >= 6) W *= rh.ld; if (r >= 18 && Math.abs(diff) <= 6) W *= 1.25; return W; };
         const want = [];   // [type, kind, pool, player, weight]
         [0, 1].forEach(k => { if (lf['o' + k] > 0 && shooter(side) === k) want.push(['o', 'm', 'o' + k, k, heat(rh2(me + ':' + tm.members[k].name)), slotsFor(tm, k)]); });
@@ -2399,14 +2401,14 @@ const E = (() => {
         want.sort((x, y) => y[4] - x[4]).forEach(([t, k, pool, pp, W, slots], i) => {
           if (E.taken(all, side, t, r) || lf[pool] <= 0) return;
           const u = (L.hashStr(g.id + ':2:' + len + ':' + r + ':' + side + ':' + pool) % 100000) / 100000;
-          if (r >= 24 || lf[pool] >= slots || u < Math.min(0.95, (lf[pool] / slots) * W)) { const c = { s: side, t, r, m: len, src: 'a', k, p: pp }; all.push(c); out.push(c); lf[pool]--; }
+          if (r >= 24 || u < Math.min(0.95, (lf[pool] / slots) * W)) { const c = { s: side, t, r, m: len, src: 'a', k, p: pp }; all.push(c); out.push(c); lf[pool]--; }
         });
         if (lf.x > 0) {
           let t = diff < 0 ? 'o' : 'd'; if (E.taken(all, side, t, r)) t = t === 'o' ? 'd' : 'o';
           if (!E.taken(all, side, t, r)) {
-            const pp = shooter(t === 'o' ? side : otherSd(side)), slots = Math.max(1, 24 - r);   // the home call goes to whoever has the ball
+            const pp = shooter(t === 'o' ? side : otherSd(side));   // the home call goes to whoever has the ball
             const u = (L.hashStr(g.id + ':2x:' + len + ':' + r + ':' + side) % 100000) / 100000;
-            if (r >= 24 || lf.x >= slots || u < Math.min(0.95, lf.x / slots)) { const c = { s: side, t, r, m: len, src: 'a', k: 'x', p: pp }; all.push(c); out.push(c); }
+            if (r >= 24 || u < Math.min(0.95, lf.x / (24 - r + E.CALL_SLACK))) { const c = { s: side, t, r, m: len, src: 'a', k: 'x', p: pp }; all.push(c); out.push(c); }
           }
         }
       });
