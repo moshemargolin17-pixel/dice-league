@@ -3390,11 +3390,12 @@ const E = (() => {
     if (L.confCount() > 1) return L.confOf(g.a) === L.confOf(g.h) ? 'Conference' : 'Interconference';
     return '';
   }
-  // An upset: the winner’s record is at least .200 worse than the loser’s, a .500+ player (both 10+ games in), or in the playoffs a seed 3+ lower wins
+  // An upset: a regular-season game where the winner’s record is at least .200 worse than the loser’s, a .500+ player (both 10+ games in).
+  // No upsets in the postseason.
   function isUpset(g) {
     if (!g.st.final) return false;
     const W = g.st.a > g.st.h ? g.a : g.h, Lo = W === g.a ? g.h : g.a;
-    if (g.sid) { const x = findSeries(g.sid); if (x && x.round >= 1) { const sw = seedIn(x, W), sl = seedIn(x, Lo); return !!(sw && sl && sw - sl >= 3); } }
+    if (g.sid || (g.type && g.type !== 'reg')) return false;
     const rw = D.rows[W], rl = D.rows[Lo];
     return !!(rw && rl && rw.gp >= 10 && rl.gp >= 10 && rl.pct - rw.pct >= 0.2 && rl.pct >= 0.5);
   }
