@@ -603,6 +603,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .qbos{flex-wrap:wrap}
 .qform input[type=text]{width:100%}
 .cupadd{display:flex;gap:8px;flex-wrap:wrap}
+.savednames .cupp{padding:4px 4px 4px 12px}
 .cupform{display:flex;flex-direction:column;gap:14px}.cupform .qmodes{margin:0;align-self:flex-start}.cupform .btn.big{margin:4px 0 0}
 .cupform .cupps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
 .cupform .cupp{justify-content:space-between;padding:6px 6px 6px 12px;min-height:44px}.cupform .cupp>span{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cupform .cupp select{width:9.5em}
@@ -5179,6 +5180,8 @@ const E = (() => {
   // exhibitions and tournaments are separate from leagues: saved names and skills live in their own doc.
   // The first time, anything made inside other leagues moves out to the shared place.
   let FREE = null, freeLoading = null;
+  const savedNamesPanel = () => (FREE && FREE.names.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Saved names</h3><div class="cupps savednames">' +
+    FREE.names.map((n, i) => '<div class="cupp"><span>' + esc(n) + '</span><button type="button" class="xbtn" data-act="freedel" data-i="' + i + '" aria-label="Remove ' + esc(n) + ' from saved names">×</button></div>').join('') + '</div></div>' : '');
   const saveFree = () => Store.save('free/cfg', FREE, 0);
   function freeLoad() {
     if (FREE) return Promise.resolve(FREE);
@@ -5258,7 +5261,7 @@ const E = (() => {
         '<button type="button" class="btn sm" data-act="qdel" data-id="' + esc(doc.id) + '" aria-label="Delete this exhibition">Delete</button></div>'; };
     return '<div class="stack" style="gap:16px">' +
       '<div class="panel qform' + (mode === 'plain' ? ' plain' : '') + '">' + (adv ? '<div class="seg qmodes">' + [['plain', 'No advantages'], ['adv', 'With advantages']].map(([k, l]) => '<button type="button" class="' + (mode === k ? 'on' : '') + '" data-act="qmode" data-v="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '<div class="seg qbos">' + [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']].map(([k, l]) => '<button type="button" class="' + (bo === k ? 'on' : '') + '" data-act="qbo" data-v="' + k + '">' + l + '</button>').join('') + '</div>' + '<div class="qsides">' + side('a', bo > 1 ? 'Away in game 1' : 'Away') + side('h', bo > 1 ? 'Home in game 1' : 'Home') + '</div>' + (adv ? '<div id="qAdv" class="qadv"><span class="pmuted">Pick both players and their skill to see the advantages.</span></div>' : '') + '<button type="button" class="btn primary big" data-act="qstart">' + (bo > 1 ? 'Start series' : 'Start exhibition') + '</button></div>' +
-      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Exhibitions</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
+      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Exhibitions</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + savedNamesPanel() + '</div>';
   }
   const quickKey = x => (x.id != null ? 'p' + x.id : x.name.toLowerCase());
   function quickPick(k) {
@@ -5479,7 +5482,7 @@ const E = (() => {
     const row = t => { const c = cupState(t), status = c.champ != null ? '🏆 ' + esc(t.names[c.champ]) : c.seeds ? 'Bracket' : 'Round robin · ' + c.tb.done + ' of ' + c.tb.total + ' games';
       return '<div class="qrow"><button type="button" class="qgame cuprow" data-act="cupopen" data-id="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><small class="muted">' + t.names.length + ' players · ' + status + ' · ' + new Date(t.created).toLocaleDateString() + '</small></button></div>'; };
     return '<div class="stack" style="gap:16px">' + form +
-      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Tournaments</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + '</div>';
+      (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Tournaments</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + savedNamesPanel() + '</div>';
   }
   function viewCupOne(t) {
     const c = cupState(t), N = i => esc(t.names[i]);
@@ -5712,7 +5715,11 @@ const E = (() => {
     if (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]' + (S.sheet && !e.target.closest('#sheetHost') ? '' : ', button, a, .gcard, .grow'))) return;
     // a finished game: Enter goes back to the home page
     const og = S.sheet && S.sheet.gid && !S.sheet.edit && D && D.byId[S.sheet.gid];
-    if (og && og.st.final) { e.preventDefault(); e.stopImmediatePropagation(); S.sheet = null; S.view = 'home'; renderSheet(); render(); window.scrollTo(0, 0); return; }
+    if (og && og.st.final) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (QUICK) { const nx = document.querySelector('#sheetHost [data-act=qnext]'); if (nx) nx.click(); else closeSheet(); return; }
+      S.sheet = null; S.view = 'home'; renderSheet(); render(); window.scrollTo(0, 0); return;
+    }
     const b = S.sheet ? document.querySelector('#sheetHost [data-act=startgame]') : document.querySelector('[data-act=start], [data-act=end]');   // Start Day, or End Day once every game is final
     if (b && !b.disabled) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); return; }
     // the day is under way: Enter opens the next game to play (one in progress first, then the next not started)
@@ -6354,6 +6361,11 @@ const E = (() => {
         break;
       }
       case 'qopen': { const doc = (S.quickList || []).find(q => q.id === el.dataset.id); if (doc) quickEnter(doc); break; }
+      case 'freedel': {   // unsave a name (games already played keep it)
+        const i = +el.dataset.i, n = FREE && FREE.names[i];
+        if (n != null) { FREE.names.splice(i, 1); delete FREE.skill[n.toLowerCase()]; saveFree(); render(); }
+        break;
+      }
       case 'qdel': {
         const doc = (S.quickList || []).find(q => q.id === el.dataset.id);
         const gone = doc ? (doc.ser ? qSeries(doc.ser.id) : [doc]) : [];
