@@ -623,6 +623,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .cupser .r{display:flex;justify-content:space-between;gap:8px}
 .cupser .r.win{font-weight:800}
 .cupgame .boxscore,.cupgame .game-stats,.cupgame .flow,.cupgame .pbp-full{display:none}
+.cuplead .gstats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cuptabs{flex-wrap:wrap}
 .cupseeds{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .cupseeds .cupp{padding:4px 6px 4px 10px}
@@ -5971,6 +5972,7 @@ const E = (() => {
     if (liveGame) aside = '<section class="matchup-panel game-stats live-stats"><h3 class="h3">Game stats</h3><div class="gstats">' +
       '<div><small>Lead changes</small><strong>' + st.lc + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.a)) + '</small><strong>' + st.bigA + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.h)) + '</small><strong>' + st.bigH + '</strong></div></div></section>' + series;   // with the season (or playoff) series under it
     if (two() && st.n && !S.sheet.edit) main += box2(gg);
+    if (QUICK && QUICK.doc.cup && st.n && !S.sheet.edit) main += cupLeadPanel(gg, st);
     if (st.final && !S.sheet.edit) {
       main += gameStatsPanel(gg, st) + flowChart(gg, st);
     }
@@ -6081,6 +6083,9 @@ const E = (() => {
       stat('Minutes ahead · ' + esc(sname(gg.a)), L.fmtClock(st.leadA)) + stat('Minutes ahead · ' + esc(sname(gg.h)), L.fmtClock(st.leadH)) +
       '</div></section>';
   }
+  // tournament games: just each player's largest lead
+  const cupLeadPanel = (gg, st) => '<section class="matchup-panel cuplead"><h3 class="h3">Largest lead</h3><div class="gstats">' +
+    '<div><small>' + esc(sname(gg.a)) + '</small><strong>' + st.bigA + '</strong></div><div><small>' + esc(sname(gg.h)) + '</small><strong>' + st.bigH + '</strong></div></div></section>';
   const mini = (k, v) => '<div><small>' + k + '</small><strong class="num">' + v + '</strong></div>';
 
   /* ---------- main render ---------- */

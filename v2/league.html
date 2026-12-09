@@ -671,6 +671,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .cupser .r{display:flex;justify-content:space-between;gap:8px}
 .cupser .r.win{font-weight:800}
 .cupgame .boxscore,.cupgame .game-stats,.cupgame .flow,.cupgame .pbp-full{display:none}
+.cuplead .gstats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cuptabs{flex-wrap:wrap}
 .cupseeds{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .cupseeds .cupp{padding:4px 6px 4px 10px}
@@ -6667,6 +6668,7 @@ const E = (() => {
     // finished: the box score on top of the left column. During a game it goes across the full width, under the roll box and play-by-play
     const liveBox = liveGame && !S.sheet.edit ? gameBoxPanel(gg, st) : '';
     if (st.final && !S.sheet.edit) main = gameBoxPanel(gg, st) + main;
+    if (QUICK && QUICK.doc.cup && st.n && !S.sheet.edit) main = cupLeadPanel(gg, st) + main;
     if (D.ru.poss && liveGame) aside = pbpPanel(gg, true) + aside;
     if (st.final && !S.sheet.edit) {
       main += flowChart(gg, st);
@@ -6834,6 +6836,9 @@ const E = (() => {
       (st.final ? stat('Biggest run', un ? name(un.who) + ' ' + un.pts + '–0' : '—', un ? span(un.from, un.to) : '').replace('<div>', '<div class="gfull">') : '') +
       '</div>';
   }
+  // tournament games: just each player's largest lead
+  const cupLeadPanel = (gg, st) => '<section class="matchup-panel cuplead"><h3 class="h3">Largest lead</h3><div class="gstats">' +
+    '<div><small>' + esc(sname(gg.a)) + '</small><strong>' + st.bigA + '</strong></div><div><small>' + esc(sname(gg.h)) + '</small><strong>' + st.bigH + '</strong></div></div></section>';
   const mini = (k, v) => '<div><small>' + k + '</small><strong class="num">' + v + '</strong></div>';
 
   /* ---------- main render ---------- */
