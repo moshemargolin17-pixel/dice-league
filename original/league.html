@@ -5508,6 +5508,16 @@ const E = (() => {
     return '<div class="stack" style="gap:16px">' + form +
       (list.length ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Tournaments</h3><div class="qlist">' + list.map(row).join('') + '</div></div>' : '') + savedNamesPanel() + '</div>';
   }
+  // series lengths can change for any round that has no game yet
+  const cupRoundStarted = (c, r) => !!(c.br && c.br[r - 1] && c.br[r - 1].some(x => x.gids.length));
+  function cupBoPanel(t, c) {
+    const rs = Array.from({ length: cupRounds(t) }, (_, k) => k + 1);
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:10px">Series lengths</h3><div class="pobos">' + rs.map(r => {
+      const cur = cupBo(t, r), on = cupRoundStarted(c, r);
+      return '<div class="pobo"><b>' + cupRoundName(t, r) + '</b>' + (on ? '<span class="muted">' + boTxt(cur) + (c.br[r - 1].every(x => x.win != null) ? ' · played' : ' · under way') + '</span>'
+        : '<div class="seg qbos">' + [1, 3, 5, 7].map(k => '<button type="button" class="' + (cur === k ? 'on' : '') + '" data-act="cupbo2" data-r="' + r + '" data-v="' + k + '">' + boTxt(k) + '</button>').join('') + '</div>') + '</div>';
+    }).join('') + '</div></div>';
+  }
   function viewCupOne(t) {
     const c = cupState(t), N = i => esc(t.names[i]);
     const table = '<div class="tscroll"><table class="tbl"><tr><th>#</th><th class="l">Player</th><th>W</th><th>L</th><th>Diff</th></tr>' + c.tb.rows.map((r, k) => { const d = r.pf - r.pa;
@@ -5550,7 +5560,7 @@ const E = (() => {
       : tab === 'sc' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Schedule</h3>' + (sched || '<p class="pmuted" style="margin:0">' + (c.champ != null ? 'All games are played.' : 'Nothing to play right now.') + '</p>') + '</div>'
       : tab === 'sx' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Stats</h3>' + (done.length ? stats + '<p class="pmuted" style="margin:8px 0 0">Per game, all tournament games.</p>' : '<p class="pmuted" style="margin:0">No finished games yet.</p>') + '</div>'
       : tab === 'gm' ? '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Games</h3>' + (hist ? '<div class="qlist">' + hist + '</div>' : '<p class="pmuted" style="margin:0">No finished games yet.</p>') + '</div>'
-      : (!t.rr.length && !t.seeds ? seedp : '') + brp;
+      : (!t.rr.length && !t.seeds ? seedp : '') + brp + cupBoPanel(t, c);
     return '<div class="stack" style="gap:16px"><div class="shead"><button type="button" class="btn sm" data-act="cupback">‹ Tournaments</button></div>' +
       '<div><h2 class="h2">' + esc(t.name) + '</h2><small class="muted">' + t.names.length + ' players' + (t.rules && t.rules.adv ? ' · Advantages' : '') + (t.rr.length ? ' · round robin, then bracket' : ' · bracket only') + '</small></div>' +
       (c.champ != null ? '<div class="panel cupchamp">🏆 ' + N(c.champ) + ' wins the tournament</div>' : '') +
@@ -6345,6 +6355,15 @@ const E = (() => {
       case 'cuprr': if (S.cf) { S.cf.rr = el.dataset.v === '1'; render(); } break;
       case 'cupbo': if (S.cf) { (S.cf.bos = S.cf.bos || {})[+el.dataset.l] = +el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); } break;
       case 'cupstart': cupStart(); break;
+      case 'cupbo2': {   // change a bracket round's length before its first game
+        const t = cupById(S.cupOpen); if (!t) break;
+        const r = +el.dataset.r, v = +el.dataset.v, c = cupState(t);
+        if (cupRoundStarted(c, r)) break;
+        if (!t.bos) t.bos = Object.fromEntries(Array.from({ length: cupRounds(t) }, (_, left) => [left, t.bo || 1]));
+        t.bos[cupRounds(t) - r] = v; cupSave(t); render();
+        toast(cupRoundName(t, r) + ': ' + (v === 1 ? 'single game' : 'best of ' + v) + '.');
+        break;
+      }
       case 'pobo': {   // a playoff round's series length, for this season and the next
         const r = +el.dataset.r, v = +el.dataset.v;
         if ((S.season.post.series || []).some(x => x.round === r)) break;
