@@ -656,6 +656,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .cupform .cupps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
 .cupform .cupp{justify-content:space-between;padding:6px 6px 6px 12px;min-height:44px}.cupform .cupp>span{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cupform .cupp select{width:9.5em}
 .cupopt{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.pobos{display:flex;flex-direction:column;gap:12px}.pobo{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .seg.cuptabs,.seg.qbos{flex-wrap:wrap;overflow:visible}
 @media (max-width:560px){.cupadd>select,.cupadd>input{flex:1 1 100%}.cupadd>.btn{flex:1 1 100%}}.cupadd select,.cupadd input{flex:1 1 140px;min-width:0}
 .cupps{display:flex;flex-wrap:wrap;gap:6px}
@@ -1445,13 +1446,15 @@ const L = (() => {
      Seasons saved before shapes existed have none and use DEFAULT_SHAPE, which is the league as it always was. */
   const DEFAULT_SHAPE = { n: 30, c: 2, d: 3, format: { div: 5, same: 3, other: 2 }, playoffs: { spots: 8, playIn: true } };
   let SH = DEFAULT_SHAPE, N = 30, C = 2, CS = 15, DS = 5, ND = 6;
+  // chosen series lengths by round (1 first round ... 4 Finals); a round left out uses the default for the playoff size
+  const boOf = b => { if (!b || typeof b !== 'object') return null; const o = {}; [1, 2, 3, 4].forEach(r => { if ([1, 3, 5, 7].includes(b[r])) o[r] = b[r]; }); return Object.keys(o).length ? o : null; };
   function normShape(x) {
     if (!x || !x.n) return DEFAULT_SHAPE;
     const f = x.format || {}, po = x.playoffs || {};
     return {
       n: x.n, c: x.c || 0, d: x.d || 0,
       format: { div: f.div || 0, same: f.same || 1, other: f.other || 0 },
-      playoffs: { spots: po.spots || 0, playIn: !!(po.playIn && po.spots === 8), ...(po.perDiv && po.spots && x.d ? { perDiv: po.perDiv } : {}) },
+      playoffs: { spots: po.spots || 0, playIn: !!(po.playIn && po.spots === 8), ...(po.perDiv && po.spots && x.d ? { perDiv: po.perDiv } : {}), ...(boOf(po.bo) ? { bo: boOf(po.bo) } : {}) },
     };
   }
   function use(shape) {
@@ -1761,7 +1764,9 @@ const L = (() => {
   const HOME_GAMES = { 1: [1], 3: [1, 3], 5: [1, 2, 5], 7: [1, 2, 5, 7] };
   // Series length by round (1 first round, 2 second round, 3 conference final, 4 Finals), by playoff size.
   const SERIES_BO = { 4: { 2: 3, 3: 5, 4: 7 }, 6: { 1: 3, 2: 5, 3: 7, 4: 7 }, 8: { 1: 7, 2: 7, 3: 7, 4: 7 } };
-  const seriesBo = round => (round === 0 ? 1 : (SERIES_BO[SH.playoffs.spots] || SERIES_BO[8])[round] || 7);
+  const seriesBo = round => (round === 0 ? 1 : (SH.playoffs.bo || {})[round] || (SERIES_BO[SH.playoffs.spots] || SERIES_BO[8])[round] || 7);
+  // the rounds this league's playoffs have (no first round with 4 spots; one conference: its final is the Finals)
+  const poRounds = () => { const sp = SH.playoffs.spots, out = []; if (!sp) return out; for (let r = sp === 4 ? 2 : 1; r <= 3; r++) out.push(r); if (confCount() > 1) out.push(4); return out; };
   const winsNeeded = bo => Math.ceil(bo / 2);
   function homeFor(series, gameNo) {
     return HOME_GAMES[series.bo].includes(gameNo) ? series.hi : series.lo;
@@ -1771,7 +1776,7 @@ const L = (() => {
     get N() { return N; }, confOf, divOf, rng, hashStr, buildMatchups, makeSchedule, scoreSchedule,
     periodOf, clockAfter, perLabel, fmtClock, gameState, standings, rankGroup, confIds, divIds, allIds,
     R1_PAIRS, winsNeeded, homeFor, pct,
-    DEFAULT_SHAPE, normShape, use, shape, hasDivs, confCount, divCount, gamesPerPlayer, lines, seriesBo, dayCap
+    DEFAULT_SHAPE, normShape, use, shape, hasDivs, confCount, divCount, gamesPerPlayer, lines, seriesBo, poRounds, dayCap
   };
 })();
 
@@ -4010,7 +4015,7 @@ const E = (() => {
     }
     const nm = p => (seedIn(x, p) ? seedChip(seedIn(x, p)) : '') + esc(sname(p));
     body += '<div class="sxsec"><h3 class="h3">Games</h3><div class="sxhead"><span>' + nm(x.hi) + '</span><span></span><span class="r">' + nm(x.lo) + '</span></div><div class="sxlist">' + rows.join('') + '</div>' +
-      (x.bo > 1 ? '<div class="note" style="margin-top:8px">' + esc(sname(x.hi)) + ' has home court: games ' + (x.bo === 5 ? '1, 2 and 5' : '1, 2, 5 and 7') + '.</div>' : '') + '</div>';
+      (x.bo > 1 ? '<div class="note" style="margin-top:8px">' + esc(sname(x.hi)) + ' has home court: games ' + ({ 3: '1 and 3', 5: '1, 2 and 5', 7: '1, 2, 5 and 7' }[x.bo]) + '.</div>' : '') + '</div>';
     // series stats: points per game as a tug-of-war bar, the differential, and their regular season
     const fin = gs.filter(g => g.st.final);
     const rs = (D.reg || []).filter(g => g.st.final && ((g.a === x.hi && g.h === x.lo) || (g.a === x.lo && g.h === x.hi)));
@@ -4861,8 +4866,19 @@ const E = (() => {
     }
     return normDraft(S.lsDraft);
   }
-  const draftShape = dr => L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: SETUP_FORMATS[formatKey(dr)][dr.fi], playoffs: { spots: dr.spots, playIn: dr.playIn, perDiv: dr.perDiv || 0 } });
+  const draftShape = dr => L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: SETUP_FORMATS[formatKey(dr)][dr.fi], playoffs: { spots: dr.spots, playIn: dr.playIn, perDiv: dr.perDiv || 0, bo: L.normShape(S.cfg.shape || S.season.shape).playoffs.bo } });
   const canReshape = () => S.season.phase === 'reg' && !Object.values(S.days).some(d => Object.keys(d.games || {}).length);
+  // series length for each playoff round: changes take effect for rounds that haven't started
+  function seriesPanel() {
+    const rs = L.poRounds(); if (!rs.length) return '';
+    const made = r => (S.season.post.series || []).find(x => x.round === r);
+    const txt = b => (b === 1 ? 'Single game' : 'Best of ' + b);
+    return '<div class="panel"><h3 class="h3" style="margin-bottom:10px">Playoff series</h3><div class="pobos">' + rs.map(r => {
+      const m = made(r), cur = m ? m.bo : L.seriesBo(r);
+      return '<div class="pobo"><b>' + esc(roundName(r)) + '</b>' + (m ? '<span class="muted">' + txt(cur) + (S.season.phase === 'done' ? ' · played' : ' · under way') + '</span>'
+        : '<div class="seg qbos">' + [1, 3, 5, 7].map(k => '<button type="button" class="' + (cur === k ? 'on' : '') + '" data-act="pobo" data-r="' + r + '" data-v="' + k + '">' + txt(k) + '</button>').join('') + '</div>') + '</div>';
+    }).join('') + '</div></div>';
+  }
   function setupPanel() {
     const dr = setupDraft(), sh = draftShape(dr), now = canReshape();
     const cur = L.normShape(S.season.shape), next = S.cfg.shape ? L.normShape(S.cfg.shape) : null;
@@ -5437,15 +5453,20 @@ const E = (() => {
   // bracket slots for a size that's a power of 2 (1 v 8, 4 v 5, 2 v 7, 3 v 6, ...); seeds past the field are byes for the top seeds
   const cupRounds = t => Math.ceil(Math.log2(t.top));
   function cupPairs(n) { const B = Math.pow(2, Math.ceil(Math.log2(n))); let o = [1, 2]; while (o.length < B) { const m = o.length * 2 + 1; o = [].concat(...o.map(x => [x, m - x])); } const out = []; for (let i = 0; i < o.length; i += 2) out.push([o[i], o[i + 1]]); return out; }
-  const cupRoundName = (t, r) => { const left = cupRounds(t) - r; return left === 0 ? 'Final' : left === 1 ? 'Semifinals' : left === 2 ? 'Quarterfinals' : 'Round of ' + Math.pow(2, left + 1); };
+  const leftName = left => (left === 0 ? 'Final' : left === 1 ? 'Semifinals' : left === 2 ? 'Quarterfinals' : 'Round of ' + Math.pow(2, left + 1));
+  const cupRoundName = (t, r) => leftName(cupRounds(t) - r);
+  // a round's series length: chosen per round (by rounds left, 0 the Final); older tournaments have one length for all
+  const cupBo = (t, r) => (t.bos ? t.bos[cupRounds(t) - r] || 1 : t.bo);
+  const boTxt = b => (b === 1 ? 'Single game' : 'Best of ' + b);
   // the bracket as rounds of series; a series' higher seed is home in game 1
   function cupBracket(t, seeds) {
-    const rounds = [], need = L.winsNeeded(t.bo);
+    const rounds = [];
     let cur = cupPairs(seeds.length).map(([x, y]) => (y > seeds.length ? { hi: seeds[x - 1], lo: null, hs: x, ls: null, bye: true } : { hi: seeds[x - 1], lo: seeds[y - 1], hs: x, ls: y }));
     for (let r = 1; cur.length; r++) {
       cur.forEach((x, k) => {
         x.key = 'b' + r + '-' + k; x.round = r; x.gids = (t.br || {})[x.key] || []; x.wh = 0; x.wl = 0;
         x.gids.forEach(id => { const z = cupRes(id); if (!z || !z.final) return; if ((z.st.a > z.st.h ? z.g.names[0] : z.g.names[1]) === t.names[x.hi]) x.wh++; else x.wl++; });
+        const need = L.winsNeeded(cupBo(t, r)); x.bo = cupBo(t, r);
         x.win = x.bye ? x.hi : x.hi == null || x.lo == null ? null : x.wh >= need ? x.hi : x.wl >= need ? x.lo : null;
       });
       rounds.push(cur);
@@ -5486,8 +5507,8 @@ const E = (() => {
       const last = cupGame(x.gids[x.gids.length - 1]), lz = last && cupRes(last.id);
       if (last && (!lz.final || x.win != null)) doc = last;
       else {
-        const no = x.gids.length + 1, home = L.homeFor({ bo: t.bo, hi: x.hi, lo: x.lo }, no), away = home === x.hi ? x.lo : x.hi;
-        doc = cupNewGame(t, away, home, { cup: t.id, br: key, no, label: t.name + ' · ' + cupRoundName(t, x.round) }, t.bo > 1 ? { id: t.id + '-' + key, bo: t.bo, no, p: [t.names[x.lo], t.names[x.hi]] } : null);
+        const no = x.gids.length + 1, home = L.homeFor({ bo: x.bo, hi: x.hi, lo: x.lo }, no), away = home === x.hi ? x.lo : x.hi;
+        doc = cupNewGame(t, away, home, { cup: t.id, br: key, no, label: t.name + ' · ' + cupRoundName(t, x.round) }, x.bo > 1 ? { id: t.id + '-' + key, bo: x.bo, no, p: [t.names[x.lo], t.names[x.hi]] } : null);
         t.br = t.br || {}; t.br[key] = x.gids.concat(doc.id);
         if (!t.seeds) t.seeds = seeds.slice();   // the bracket is set once its first game is made
         cupSave(t);
@@ -5500,8 +5521,9 @@ const E = (() => {
     const t = S.cupOpen && cupById(S.cupOpen);
     return t ? viewCupOne(t) : viewCupList();
   }
+  const cupBoOf = (cf, left) => (cf.bos || {})[left] || 3;
   function viewCupList() {
-    const cf = S.cf = S.cf || { name: '', ps: [], bo: 3, rr: true }, n = cf.ps.length, adv = advOK(), mode = quickMode();
+    const cf = S.cf = S.cf || { name: '', ps: [], bos: {}, rr: true }, n = cf.ps.length, adv = advOK(), mode = quickMode();
     const saved = FREE.names || [];
     const opts = '<option value="">Choose a player…</option>' +
       (saved.length ? '<optgroup label="Saved names">' + saved.map((x, i) => '<option value="n' + i + '">' + esc(x) + '</option>').join('') + '</optgroup>' : '');
@@ -5514,7 +5536,8 @@ const E = (() => {
       (n ? '<div class="cupps">' + cf.ps.map((x, i) => '<div class="cupp"><span>' + esc(x.name) + '</span>' + skSel(i, x.skill) + '<button type="button" class="xbtn" data-act="cuprm" data-i="' + i + '" aria-label="Remove ' + esc(x.name) + '">×</button></div>').join('') + '</div>' : '') +
       '<p class="pmuted" style="margin:0">' + (![4, 8, 16, 32, 64].includes(n) ? (n ? n + ' player' + (n === 1 ? '' : 's') + ' · ' : '') + 'A tournament needs 4, 8, 16, 32 or 64 players.' : n + ' players' + (cf.rr ? ' · ' + (n * (n - 1) / 2) + ' round-robin games' : '')) + '</p>' +
       '<div class="cupopt"><small class="muted">Round robin</small>' + seg('cuprr', cf.rr ? 1 : 0, [[1, 'Round robin, then bracket'], [0, 'Bracket only']]) + '</div>' +
-      '<div class="cupopt"><small class="muted">Bracket games</small>' + seg('cupbo', cf.bo, [[1, 'Single game'], [3, 'Best of 3'], [5, 'Best of 5'], [7, 'Best of 7']]) + '</div>' +
+      '<div class="cupopt"><small class="muted">Bracket games</small><div class="pobos">' + Array.from({ length: [4, 8, 16, 32, 64].includes(n) ? Math.log2(n) : 3 }, (_, k) => k).reverse().map(left =>
+        '<div class="pobo"><b>' + leftName(left) + '</b>' + seg('cupbo" data-l="' + left, cupBoOf(cf, left), [1, 3, 5, 7].map(b => [b, boTxt(b)])) + '</div>').join('') + '</div></div>' +
       '<button type="button" class="btn primary big" data-act="cupstart">Start tournament</button><p class="pmuted" style="margin:0">' + (cf.rr ? 'Everyone plays everyone once, then everyone goes into a knockout bracket seeded by record. Ties: head-to-head, then point differential.' : 'Everyone goes into a knockout bracket with random seeds, which you can change before the first game.') + '</p></div>';
     const list = (S.cupList || []).slice().sort((a, b) => b.created - a.created);
     const row = t => { const c = cupState(t), status = c.champ != null ? '🏆 ' + esc(t.names[c.champ]) : c.seeds ? 'Bracket' : 'Round robin · ' + c.tb.done + ' of ' + c.tb.total + ' games';
@@ -5526,14 +5549,13 @@ const E = (() => {
     const c = cupState(t), N = i => esc(t.names[i]);
     const table = '<div class="tscroll"><table class="tbl"><tr><th>#</th><th class="l">Player</th><th>W</th><th>L</th><th>Diff</th></tr>' + c.tb.rows.map((r, k) => { const d = r.pf - r.pa;
       return '<tr' + (k === t.top - 1 && k < c.tb.rows.length - 1 ? ' class="cut"' : '') + '><td>' + (k + 1) + '</td><td class="l">' + esc(r.name) + (c.champ === r.i ? ' 🏆' : '') + '</td><td>' + r.w + '</td><td>' + r.l + '</td><td>' + (d > 0 ? '+' : '') + d + '</td></tr>'; }).join('') + '</table></div>';
-    const need = L.winsNeeded(t.bo);
     const box = x => {
       const ready = x.hi != null && x.lo != null, line = (i, sd, w) => '<span class="r' + (x.win != null && x.win === i ? ' win' : '') + '"><span>' + (sd ? '<small class="muted">' + sd + '</small> ' : '') + (i == null ? '<span class="muted">TBD</span>' : N(i)) + '</span><b class="num">' + (ready && (x.gids.length) ? w : '') + '</b></span>';
-      const last = cupRes(x.gids[x.gids.length - 1]), stt = !ready ? '' : x.win != null ? N(x.win) + ' wins' + (t.bo > 1 ? ' ' + Math.max(x.wh, x.wl) + '–' + Math.min(x.wh, x.wl) : '') : !x.gids.length ? 'Play' + (t.bo > 1 ? ' game 1' : '') : last && last.final ? 'Play game ' + (x.gids.length + 1) : (t.bo > 1 ? 'Game ' + x.gids.length + ' · ' : '') + (last && last.started ? 'In progress' : 'Not started');
+      const last = cupRes(x.gids[x.gids.length - 1]), stt = !ready ? '' : x.win != null ? N(x.win) + ' wins' + (x.bo > 1 ? ' ' + Math.max(x.wh, x.wl) + '–' + Math.min(x.wh, x.wl) : '') : !x.gids.length ? 'Play' + (x.bo > 1 ? ' game 1' : '') : last && last.final ? 'Play game ' + (x.gids.length + 1) : (x.bo > 1 ? 'Game ' + x.gids.length + ' · ' : '') + (last && last.started ? 'In progress' : 'Not started');
       if (x.bye) return '<div class="cupser bye"><span class="r win"><span><small class="muted">' + x.hs + '</small> ' + N(x.hi) + '</span></span><small class="muted">Bye</small></div>';
       return '<button type="button" class="cupser"' + (ready ? ' data-act="cupplay" data-k="br" data-v="' + x.key + '"' : ' disabled') + '>' + line(x.hi, x.hs, x.wh) + line(x.lo, x.ls, x.wl) + (stt ? '<small class="muted">' + stt + '</small>' : '') + '</button>';
     };
-    const bracket = c.br ? '<div class="cupbr">' + c.br.map((rd, r) => '<div class="cupcol"><small class="muted">' + cupRoundName(t, r + 1) + '</small>' + rd.map(box).join('') + '</div>').join('') + '</div>'
+    const bracket = c.br ? '<div class="cupbr">' + c.br.map((rd, r) => '<div class="cupcol"><small class="muted">' + cupRoundName(t, r + 1) + ' · ' + boTxt(cupBo(t, r + 1)) + '</small>' + rd.map(box).join('') + '</div>').join('') + '</div>'
       : '<p class="pmuted" style="margin:0">The bracket fills in once every round-robin game is final (' + c.tb.done + ' of ' + c.tb.total + ').</p>';
     const rounds = {}; t.rr.forEach((m, i) => { (rounds[m.round] = rounds[m.round] || []).push([m, i]); });
     const game = ([m, i]) => { const z = cupRes(m.gid), st = z && z.st, on = z && z.started, aw = st && st.a > st.h;
@@ -5541,14 +5563,14 @@ const E = (() => {
     // schedule: round-robin games not yet final, then each live bracket series' next game
     const open = Object.keys(rounds).map(r => [r, rounds[r].filter(([m]) => { const z = cupRes(m.gid); return !z || !z.final; })]).filter(([, xs]) => xs.length);
     const brNext = c.br ? [].concat(...c.br).filter(x => !x.bye && x.hi != null && x.lo != null && x.win == null).map(x => { const last = cupRes(x.gids[x.gids.length - 1]), nextNo = last && !last.final ? x.gids.length : x.gids.length + 1;
-      return '<button type="button" class="qgame" data-act="cupplay" data-k="br" data-v="' + x.key + '"><span class="qnm">' + N(x.hi) + '</span><b class="num">' + (t.bo > 1 ? x.wh + '–' + x.wl : 'vs') + '</b><span class="qnm">' + N(x.lo) + '</span><small class="muted">' + cupRoundName(t, x.round) + (t.bo > 1 ? ' · Game ' + nextNo : '') + (last && !last.final && last.started ? ' · In progress' : '') + '</small></button>'; }) : [];
+      return '<button type="button" class="qgame" data-act="cupplay" data-k="br" data-v="' + x.key + '"><span class="qnm">' + N(x.hi) + '</span><b class="num">' + (x.bo > 1 ? x.wh + '–' + x.wl : 'vs') + '</b><span class="qnm">' + N(x.lo) + '</span><small class="muted">' + cupRoundName(t, x.round) + (x.bo > 1 ? ' · Game ' + nextNo : '') + (last && !last.final && last.started ? ' · In progress' : '') + '</small></button>'; }) : [];
     const sched = (brNext.length ? '<div class="cupround"><small class="muted">Bracket</small><div class="qlist">' + brNext.join('') + '</div></div>' : '') +
       open.map(([r, xs]) => '<div class="cupround"><small class="muted">Round ' + r + '</small><div class="qlist">' + xs.map(game).join('') + '</div></div>').join('');
     // games: every final game, newest first
     const done = (S.quickList || []).filter(q => q.cup && q.cup.cup === t.id).map(q => ({ q, z: cupRes(q.id) })).filter(y => y.z && y.z.final).sort((a, b) => b.q.created - a.q.created);
     const hist = done.map(({ q, z }) => { const aw = z.st.a > z.st.h, lab = q.cup.rr != null ? 'Round ' + t.rr[q.cup.rr].round : (q.cup.label || '').split(' · ').pop() + (q.ser ? ' · Game ' + q.ser.no : '');
       return '<button type="button" class="qgame" data-act="cupg" data-id="' + esc(q.id) + '"><span class="qnm' + (aw ? ' win' : '') + '">' + esc(q.names[0]) + '</span><b class="num">' + z.st.a + '–' + z.st.h + '</b><span class="qnm' + (!aw ? ' win' : '') + '">' + esc(q.names[1]) + '</span><small class="muted">' + (lab === 'Final' ? '' : esc(lab) + ' · ') + 'Final' + (z.st.ot ? ' / ' + (z.st.ot === 1 ? 'OT' : z.st.ot + 'OT') : '') + '</small></button>'; }).join('');
-    const brp = '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Bracket · ' + (t.bo > 1 ? 'Best of ' + t.bo : 'Single game') + '</h3>' + bracket + '</div>';
+    const brp = '<div class="panel"><h3 class="h3" style="margin-bottom:8px">Bracket</h3>' + bracket + '</div>';
     // bracket only: seeds can be reordered until the first game is made
     const seedp = '<div class="panel"><div class="shead"><h3 class="h3">Seeds</h3><button type="button" class="btn sm" data-act="cupshuf">Shuffle</button></div><div class="cupseeds">' + t.draw.map((i, k) =>
       '<div class="cupp"><b class="num">' + (k + 1) + '</b><span style="flex:1">' + N(i) + '</span><button type="button" class="btn sm" data-act="cupseed" data-k="' + k + '" data-d="-1"' + (k ? '' : ' disabled') + ' aria-label="Move ' + N(i) + ' up">↑</button><button type="button" class="btn sm" data-act="cupseed" data-k="' + k + '" data-d="1"' + (k < t.draw.length - 1 ? '' : ' disabled') + ' aria-label="Move ' + N(i) + ' down">↓</button></div>').join('') +
@@ -5595,7 +5617,7 @@ const E = (() => {
     for (let i = draw.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [draw[i], draw[j]] = [draw[j], draw[i]]; }
     const t = { id: 'c' + Date.now().toString(36), created: Date.now(), name: (cf.name || '').trim() || 'Tournament ' + ((S.cupList || []).length + 1),
       names: cf.ps.map(x => x.name), pids: cf.ps.map(x => (x.id == null ? null : x.id)), skill: cf.ps.map(x => (mode === 'adv' ? x.skill : null)),
-      rules: cupNeutral(quickRules(mode)), shape: (S.season || {}).shape, top: n, bo: cf.bo, draw, rr: cf.rr ? cupRR(draw) : [], seeds: null, br: {} };
+      rules: cupNeutral(quickRules(mode)), shape: (S.season || {}).shape, top: n, bos: Object.fromEntries(Array.from({ length: Math.log2(n) }, (_, left) => [left, cupBoOf(cf, left)])), draw, rr: cf.rr ? cupRR(draw) : [], seeds: null, br: {} };
     S.cupList = (S.cupList || []).concat(t); cupSave(t);
     S.cf = null; S.cupOpen = t.id; render(); window.scrollTo(0, 0);
   }
@@ -5625,7 +5647,7 @@ const E = (() => {
     out += '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Players</h3>' + tip('<span class="note">' + RATINGS_TIP + '</span>') + '</div><div class="tscroll"><table class="tbl stick2"><tr><th class="l">#</th><th class="l">Name</th><th class="l">Short name</th><th class="l">This season</th><th class="l">Type</th><th>Offense</th><th>Defense</th><th></th></tr>' +
       c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p); return '<tr><td class="l">' + (p + 1) + '</td><td class="l"><input type="text" class="nm" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Name of player ' + (p + 1) + '"></td><td class="l"><input type="text" class="sh" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name of player ' + (p + 1) + '"></td><td class="l">' + (seat >= 0 ? (groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + '</td><td class="l">' + typeSel('pty' + p, pl.type, 'Type of ' + esc(pl.name), typesLocked()) + '</td>' + '<td>' + ratingSel('poff' + p, pl.off, 'Offense of ' + esc(pl.name) + ', in stars') + '</td><td>' + ratingSel('pdef' + p, pl.def, 'Defense of ' + esc(pl.name) + ', in stars') + '</td><td>' + (seat < 0 ? '<button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</td></tr>'; }).join('') + '</table></div>' + (typesLocked() ? '<div class="note">Types are locked until Season ' + s.n + ' is over. Ratings and names can change any time.</div>' : '<div class="note">Set each player’s type now: types lock when Day 1 starts and stay until the season is over.</div>') + '<button type="submit" class="btn primary">Save players</button></form>' +
       '<form class="form addplayer" data-form="addplayer"><h3 class="h3">Add a player</h3><div class="frow"><div class="field"><label for="addName">Name</label><input type="text" id="addName" maxlength="28"></div><div class="field short"><label for="addShort">Short name</label><input type="text" id="addShort" maxlength="4" placeholder="Auto"></div><div class="field short"><label for="addType">Type</label>' + typeSel('addType', 'n', 'Type') + '</div>' + '<div class="field short"><label for="addOff">Offense</label>' + ratingSel('addOff', 3, 'Offense, in stars') + '</div><div class="field short"><label for="addDef">Defense</label>' + ratingSel('addDef', 3, 'Defense, in stars') + '</div></div><div><button type="submit" class="btn">Add player</button></div><div class="note">Up to 4 letters for the short name, like GSW. New players keep their profile for good and can play starting next season.</div></form></div>';
-    out += setupPanel();
+    out += setupPanel() + seriesPanel();
     const fin = D.games.filter(g => g.st.final).length;
     out += '<div class="panel"><div class="form"><h3 class="h3">Season</h3>' +
       '<div class="kv">' + kv('Season', s.n) + kv('Phase', { reg: 'Regular season', playin: 'Play-In', playoffs: 'Playoffs', done: 'Complete' }[s.phase]) + kv('Regular-season days', s.totalDays) + kv('Games final', fin + ' / ' + (D.reg.length + s.post.games.length)) + '</div>' +
@@ -7100,8 +7122,17 @@ const E = (() => {
       case 'cupadd': cupAdd(); break;
       case 'cuprm': if (S.cf) { S.cf.ps.splice(+el.dataset.i, 1); render(); } break;
       case 'cuprr': if (S.cf) { S.cf.rr = el.dataset.v === '1'; render(); } break;
-      case 'cupbo': if (S.cf) { S.cf.bo = +el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); } break;
+      case 'cupbo': if (S.cf) { (S.cf.bos = S.cf.bos || {})[+el.dataset.l] = +el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); } break;
       case 'cupstart': cupStart(); break;
+      case 'pobo': {   // a playoff round's series length, for this season and the next
+        const r = +el.dataset.r, v = +el.dataset.v;
+        if ((S.season.post.series || []).some(x => x.round === r)) break;
+        const set = sh => { const o = JSON.parse(JSON.stringify(L.normShape(sh))); o.playoffs.bo = Object.assign({}, o.playoffs.bo, { [r]: v }); return o; };
+        S.season.shape = set(S.season.shape); L.use(S.season.shape); saveSeason();
+        if (S.cfg.shape) { S.cfg.shape = set(S.cfg.shape); saveCfg(); }
+        refresh(); render(); toast(roundName(r) + ': ' + (v === 1 ? 'single game' : 'best of ' + v) + '.');
+        break;
+      }
       case 'cupopen': S.cupOpen = el.dataset.id; render(); window.scrollTo(0, 0); break;
       case 'cupseed': case 'cupshuf': {
         const t = cupById(S.cupOpen); if (!t || t.seeds || t.rr.length) break;
