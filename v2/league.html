@@ -4028,10 +4028,6 @@ const E = (() => {
       if (fin.length) {
         const a = pts(x.hi) / fin.length, b = pts(x.lo) / fin.length, d = a - b, pa = a + b ? Math.round(a / (a + b) * 100) : 50;
         stats += '<div class="sxbar"><div class="sxbarh"><b>' + a.toFixed(1) + '</b><small>Points per game</small><b>' + b.toFixed(1) + '</b></div><div class="sxtrack"><i style="width:' + pa + '%"></i><i style="width:' + (100 - pa) + '%"></i></div></div>';
-        // time ahead and behind per game, the same tug-of-war bars (one player's trailing is the other's leading)
-        const lead = (p, ahead) => fin.reduce((t, g) => t + ((g.h === p) === ahead ? g.st.leadH : g.st.leadA), 0) / fin.length;
-        const bar = (lab, u, w, low) => { const pu = u + w ? Math.round(u / (u + w) * 100) : 50; return '<div class="sxbar"><div class="sxbarh"><b>' + fmtLead(u) + '</b><small>' + lab + '</small><b>' + fmtLead(w) + '</b></div><div class="sxtrack' + (low ? ' low' : '') + '"><i style="width:' + pu + '%"></i><i style="width:' + (100 - pu) + '%"></i></div></div>'; };
-        stats += bar(LEAD_W + ' ahead per game', lead(x.hi, true), lead(x.lo, true));
       }
       if (stats) body += '<div class="sxsec"><h3 class="h3">Series stats</h3>' + stats + '</div>';
     }
@@ -4711,8 +4707,7 @@ const E = (() => {
     avgDef('mov', 'Margin of victory', 'Average margin in wins', r => (r.wins ? r.mw / r.wins : null)),
     cntDef('b90', BIG_GAME + '+ games', 'Games scoring ' + BIG_GAME + ' or more'),
     cntDef('b100', HUGE_GAME + '+ games', 'Games scoring ' + HUGE_GAME + ' or more'),
-    cntDef('bo', 'Blowouts', 'Wins by ' + BLOWOUT + ' or more'),
-    leadDef('tld', LEAD_W + ' ahead / game', (LEAD_W === 'Minutes' ? 'Game-clock time' : 'Possessions') + ' spent ahead, per game (the fewest means the most time behind)', r => perGame(r, r.tl))
+    cntDef('bo', 'Blowouts', 'Wins by ' + BLOWOUT + ' or more')
   ];
   // 2.0 box score stats: percentages and per-game numbers, over games whose dice are kept
   const boxPct = (k, l, t, m, a) => ({ k, l, t, v: r => (r.bx && r.bx[a] ? r.bx[m] / r.bx[a] : null), f: r => (r.bx && r.bx[a] ? (r.bx[m] / r.bx[a] * 100).toFixed(1) + '%' : '—') });
@@ -5189,7 +5184,7 @@ const E = (() => {
     const agg = allGames.filter(r => (night ? r.gp > 0 : r.gp > 0 || data.some(d => seatIn(d, r.p) >= 0)));
     // tapping a player from Stats keeps the season or career being looked at
     const attr = S.statsScope === 'all' ? ' data-career="1"' : /^s\d+$/.test(S.statsScope) ? ' data-n="' + S.statsScope.slice(1) + '"' : '';
-    const colsDef = [['pct', 'PCT'], ['gp', 'GP'], ['w', 'W'], ['l', 'L'], ['ppg', 'PPG'], ['oppg', 'OPP'], ['diff', 'DIFF'], ['hi', 'High'], ['tlg', 'AHEAD']];
+    const colsDef = [['pct', 'PCT'], ['gp', 'GP'], ['w', 'W'], ['l', 'L'], ['ppg', 'PPG'], ['oppg', 'OPP'], ['diff', 'DIFF'], ['hi', 'High']];
     const k = S.statsSort, dir = S.statsDir;
     agg.sort((x, y) => (y[k] - x[k]) * dir * -1 || y.w - x.w);
     const cell = (r, key) => key === 'tlg' ? fmtLead(r[key]) : key === 'pct' ? fmtPct(r.pct) : key === 'ppg' || key === 'oppg' ? r[key].toFixed(1) : key === 'diff' ? '<span class="' + (r.diff > 0 ? 'pos' : r.diff < 0 ? 'neg' : '') + '">' + (r.diff > 0 ? '+' : '') + r.diff.toFixed(1) + '</span>' : r[key];
@@ -6818,9 +6813,9 @@ const E = (() => {
   // the game stats as a table like the box score: largest lead and biggest run for each player, lead changes and times tied for the game
   function gameStatsTable(gg, st) {
     const run = k => { const u = unansweredRun(gg.rolls, k); return u ? u.pts + '–0' : '–'; };
-    return '<div class="tscroll gs-under"><table class="tbl gstbl"><tr><th class="l"></th><th title="Largest lead: most points ahead at any point">Max lead</th><th title="Biggest run: most points in a row while the other player scored none">Best run</th><th title="Possessions played while ahead">Poss. ahead</th><th title="Lead changes">Lead chg</th><th title="Times tied">Ties</th></tr>' +
-      '<tr><td class="l"><b>' + esc(sname(gg.a)) + '</b></td><td>' + st.bigA + '</td><td>' + run(0) + '</td><td>' + st.leadA + '</td><td rowspan="2" class="gsboth">' + st.lc + '</td><td rowspan="2" class="gsboth">' + timesTied(gg.rolls) + '</td></tr>' +
-      '<tr><td class="l"><b>' + esc(sname(gg.h)) + '</b></td><td>' + st.bigH + '</td><td>' + run(1) + '</td><td>' + st.leadH + '</td></tr></table></div>';
+    return '<div class="tscroll gs-under"><table class="tbl gstbl"><tr><th class="l"></th><th title="Largest lead: most points ahead at any point">Max lead</th><th title="Biggest run: most points in a row while the other player scored none">Best run</th><th title="Lead changes">Lead chg</th><th title="Times tied">Ties</th></tr>' +
+      '<tr><td class="l"><b>' + esc(sname(gg.a)) + '</b></td><td>' + st.bigA + '</td><td>' + run(0) + '</td><td rowspan="2" class="gsboth">' + st.lc + '</td><td rowspan="2" class="gsboth">' + timesTied(gg.rolls) + '</td></tr>' +
+      '<tr><td class="l"><b>' + esc(sname(gg.h)) + '</b></td><td>' + st.bigH + '</td><td>' + run(1) + '</td></tr></table></div>';
   }
   function gameStatsPanel(gg, st) { return '<section class="matchup-panel game-stats"><h3 class="h3">Game stats</h3>' + gameStatsGrid(gg, st) + '</section>'; }
   function gameStatsGrid(gg, st) {
@@ -6831,7 +6826,6 @@ const E = (() => {
     const stat = (lab, val, sub) => '<div><small>' + lab + '</small><strong>' + val + '</strong>' + (sub ? '<span>' + sub + '</span>' : '') + '</div>';
     return '<div class="gstats">' +
       stat('Lead changes', st.lc) + stat('Times tied', timesTied(rolls)) + stat('Largest lead · ' + esc(sname(gg.a)), st.bigA) + stat('Largest lead · ' + esc(sname(gg.h)), st.bigH) +
-      stat('Poss. ahead · ' + esc(sname(gg.a)), st.leadA) + stat('Poss. ahead · ' + esc(sname(gg.h)), st.leadH) +
       // biggest run: the most points in a row while the other player scored none (once the game is over)
       (st.final ? stat('Biggest run', un ? name(un.who) + ' ' + un.pts + '–0' : '—', un ? span(un.from, un.to) : '').replace('<div>', '<div class="gfull">') : '') +
       '</div>';
