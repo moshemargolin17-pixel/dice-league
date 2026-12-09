@@ -5967,7 +5967,7 @@ const E = (() => {
     if (liveGame) aside = '<section class="matchup-panel game-stats live-stats"><h3 class="h3">Game stats</h3><div class="gstats">' +
       '<div><small>Lead changes</small><strong>' + st.lc + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.a)) + '</small><strong>' + st.bigA + '</strong></div><div><small>Largest lead · ' + esc(sname(gg.h)) + '</small><strong>' + st.bigH + '</strong></div></div></section>' + series;   // with the season (or playoff) series under it
     if (two() && st.n && !S.sheet.edit) main += box2(gg);
-    if (QUICK && QUICK.doc.cup && st.n && !S.sheet.edit) main += cupLeadPanel(gg, st);
+    if (QUICK && st.n && !S.sheet.edit) main += cupLeadPanel(gg, st);
     if (st.final && !S.sheet.edit) {
       main += gameStatsPanel(gg, st) + flowChart(gg, st);
     }

@@ -6663,7 +6663,7 @@ const E = (() => {
     // finished: the box score on top of the left column. During a game it goes across the full width, under the roll box and play-by-play
     const liveBox = liveGame && !S.sheet.edit ? gameBoxPanel(gg, st) : '';
     if (st.final && !S.sheet.edit) main = gameBoxPanel(gg, st) + main;
-    if (QUICK && QUICK.doc.cup && st.n && !S.sheet.edit) main = cupLeadPanel(gg, st) + main;
+    if (QUICK && st.n && !S.sheet.edit) main = cupLeadPanel(gg, st) + main;
     if (D.ru.poss && liveGame) aside = pbpPanel(gg, true) + aside;
     if (st.final && !S.sheet.edit) {
       main += flowChart(gg, st);
