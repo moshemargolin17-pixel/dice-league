@@ -670,7 +670,7 @@ table.tbl{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeri
 .cupser:disabled{cursor:default;opacity:.7}
 .cupser .r{display:flex;justify-content:space-between;gap:8px}
 .cupser .r.win{font-weight:800}
-.cupgame .boxscore,.cupgame .game-stats,.cupgame .flow,.cupgame .pbp-full{display:none}
+.cupgame .boxscore,.cupgame .pbp-full{display:none}
 .cuplead .gstats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cuptabs{flex-wrap:wrap}
 .cupseeds{display:flex;flex-direction:column;gap:6px;margin-top:8px}
@@ -6664,6 +6664,8 @@ const E = (() => {
     const liveBox = liveGame && !S.sheet.edit ? gameBoxPanel(gg, st) : '';
     if (st.final && !S.sheet.edit) main = gameBoxPanel(gg, st) + main;
     if (QUICK && st.n && !S.sheet.edit) main = cupLeadPanel(gg, st) + main;
+    // tournaments hide the box score, where 2.0 keeps lead changes: give them their own line
+    if (QUICK && QUICK.doc.cup && st.n && !S.sheet.edit) main = main.replace(cupLeadPanel(gg, st), cupLeadPanel(gg, st) + '<section class="matchup-panel game-stats"><h3 class="h3">Game stats</h3><div class="gstats"><div><small>Lead changes</small><strong>' + st.lc + '</strong></div></div></section>');
     if (D.ru.poss && liveGame) aside = pbpPanel(gg, true) + aside;
     if (st.final && !S.sheet.edit) {
       main += flowChart(gg, st);
