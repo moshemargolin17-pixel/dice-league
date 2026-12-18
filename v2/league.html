@@ -1560,9 +1560,22 @@ const L = (() => {
     });
   }
   // Most games in one regular-season day: 8, fewer for small leagues so about half of them play each day.
-  const dayCap = () => Math.min(8, Math.max(1, Math.round(N / 4)));
+  /* Leagues of 15 or more: each day aims for a normal night (30 players: 7-10 games, 24: 5-8, 20: 4-7, 15: 3-5), and now and then
+     a big one, up to everyone playing (30: 15, 20: 10). Rested players come first, the longest-rested before others; a day is
+     topped up with players who played the day before, but only while those stay about 15% of all games, and nobody plays
+     three days in a row. So a one-day break is the usual, back-to-backs and two-day breaks are uncommon, longer ones rare.
+     Smaller leagues keep a rest day between games and up to a quarter of the players' worth of games a day. */
+  const b2bOn = () => N >= 15;
+  const B2B_SHARE = 0.15, BIG_NIGHT = 0.012;
+  const dayRange = () => { const lo = Math.max(2, Math.round(N * 0.22)); return [lo, Math.max(lo, Math.round(N * 0.34))]; };
+  const dayCap = () => (b2bOn() ? Math.floor(N / 2) : Math.min(8, Math.max(1, Math.round(N / 4))));
+  function dayTarget(rand) {
+    const [lo, hi] = dayRange(), top = Math.floor(N / 2);
+    if (rand() < BIG_NIGHT && top > hi) return hi + 1 + Math.floor(rand() * (top - hi));
+    return lo + Math.floor(rand() * (hi - lo + 1));
+  }
 
-  /* ---------- Day schedule: rest day between games, ~5-12 per day ---------- */
+  /* ---------- Day schedule (games a day and rest: see dayTarget above) ---------- */
   function trySchedule(seed, capFn) {
     const rand = rng(seed);
     const pairs = buildMatchups();
@@ -1571,37 +1584,49 @@ const L = (() => {
     pairs.forEach(pr => { left[key(pr.x, pr.y)] = shuffle(pr.games.slice(), rand); });
     const per = gamesPerPlayer();
     const rem = Array(N).fill(per);
-    const last = Array(N).fill(-10);
+    const last = Array(N).fill(-10), prev = Array(N).fill(-10);   // the last day each played, and the one before it
     const met = {};
     const out = [];
-    let total = N * per / 2, day = 1;
+    let total = N * per / 2, day = 1, slots = 0, b2b = 0;   // player-games so far, and how many were the second of two days in a row
     while (total > 0 && day < 2000) {
       const avail = [];
       for (let p = 0; p < N; p++) if (rem[p] > 0 && last[p] <= day - 2) avail.push(p);
-      const order = avail.map(p => ({ p, s: rem[p] + rand() * 2.5 })).sort((u, v) => v.s - u.s).map(o => o.p);
+      const order = avail.map(p => ({ p, s: rem[p] + rand() * 2.5 + (b2bOn() ? Math.max(0, day - last[p] - 2) * 4 : 0) })).sort((u, v) => v.s - u.s).map(o => o.p);
       const used = new Set();
       let count = 0;
       const cap = Math.max(1, Math.min(dayCap(), capFn(day, rand)));
-      for (const p of order) {
-        if (count >= cap) break;
-        if (used.has(p)) continue;
-        let best = -1, bestS = -1e9;
-        for (const q of order) {
-          if (q === p || used.has(q)) continue;
-          const k = key(p, q);
-          if (!left[k].length) continue;
-          const since = day - (met[k] ?? -99);
-          const s = rem[q] + left[k].length * 1.5 + rand() * 3 - (since < 6 ? (6 - since) * 4 : 0);
-          if (s > bestS) { bestS = s; best = q; }
+      const tired = p => last[p] === day - 1;
+      // players who played yesterday (but not the day before too), most games left first
+      const extra = [];
+      for (let p = 0; p < N; p++) if (rem[p] > 0 && tired(p) && prev[p] !== day - 2) extra.push(p);
+      const extraOrder = extra.map(p => ({ p, s: rem[p] + rand() * 2.5 })).sort((u, v) => v.s - u.s).map(o => o.p);
+      const fill = (pool, b2bOK) => {
+        for (const p of pool) {
+          if (count >= cap) break;
+          if (used.has(p)) continue;
+          let best = -1, bestS = -1e9;
+          for (const q of pool) {
+            if (q === p || used.has(q)) continue;
+            const k = key(p, q);
+            if (!left[k].length) continue;
+            const t = (tired(p) ? 1 : 0) + (tired(q) ? 1 : 0);
+            if (t && !b2bOK(t)) continue;
+            const since = day - (met[k] ?? -99);
+            const s = rem[q] + left[k].length * 1.5 + rand() * 3 - (since < 6 ? (6 - since) * 4 : 0) - t * 3;
+            if (s > bestS) { bestS = s; best = q; }
+          }
+          if (best < 0) continue;
+          const k = key(p, best);
+          const [a, h] = left[k].pop();
+          out.push([day, a, h]);
+          used.add(p); used.add(best);
+          [p, best].forEach(x => { if (tired(x)) b2b++; prev[x] = last[x]; last[x] = day; rem[x]--; });
+          met[k] = day; slots += 2;
+          total--; count++;
         }
-        if (best < 0) continue;
-        const k = key(p, best);
-        const [a, h] = left[k].pop();
-        out.push([day, a, h]);
-        used.add(p); used.add(best);
-        rem[p]--; rem[best]--; last[p] = day; last[best] = day; met[k] = day;
-        total--; count++;
-      }
+      };
+      fill(order, () => false);   // rested players
+      if (b2bOn() && count < cap && extraOrder.length) fill(order.filter(p => !used.has(p)).concat(extraOrder), t => b2b + t <= B2B_SHARE * (slots + 2) + 2);   // top up with a few back-to-backs
       day++;
     }
     return out;
@@ -1611,17 +1636,52 @@ const L = (() => {
     const per = {};
     s.forEach(([d]) => { per[d] = (per[d] || 0) + 1; });
     const days = Math.max(...s.map(g => g[0]));
-    let small = 0, empty = 0;
-    const full = Math.min(5, dayCap());
-    for (let d = 1; d <= days; d++) { const c = per[d] || 0; if (c === 0) empty++; else if (c < full) small += full - c; }
-    return { days, small, empty, score: days + small * 3 + empty * 5 };
+    let small = 0, empty = 0, tiny = 0;
+    const full = b2bOn() ? dayRange()[0] : Math.min(5, dayCap()), floor = b2bOn() ? 2 : Math.min(3, dayCap());
+    for (let d = 1; d <= days; d++) { const c = per[d] || 0; if (c === 0) empty++; else if (c < full) small += full - c; if (c && c < floor) tiny++; }
+    return { days, small, empty, score: days + small * 3 + empty * 5 + tiny * 25 };   // a nearly empty day is the last thing wanted
   }
 
+  /* fewer than 3 games in a day only when nothing else fits: a short day takes games from the next few days, and
+     the last days of the season give theirs to earlier days. A game only moves where both players are free that day,
+     with the same rest rules (no back-to-backs where they're off, never three days in a row). */
+  function evenOut(s) {
+    const cap = b2bOn() ? dayRange()[1] : dayCap(), floor = b2bOn() ? 2 : Math.min(3, cap), byDay = {}, pd = Array.from({ length: N }, () => new Set());
+    s.forEach(g => { (byDay[g[0]] = byDay[g[0]] || []).push(g); pd[g[1]].add(g[0]); pd[g[2]].add(g[0]); });
+    const cnt = d => (byDay[d] || []).length, lastDay = () => Math.max(...Object.keys(byDay).filter(d => cnt(d)).map(Number));
+    const okAt = (p, from, to) => {
+      const has = x => x === to || (x !== from && pd[p].has(x));
+      if (pd[p].has(to)) return false;
+      if (!b2bOn()) return !has(to - 1) && !has(to + 1);
+      return !(has(to - 1) && has(to - 2)) && !(has(to + 1) && has(to + 2)) && !(has(to - 1) && has(to + 1));
+    };
+    const move = (g, to) => { const from = g[0]; byDay[from].splice(byDay[from].indexOf(g), 1); pd[g[1]].delete(from); pd[g[2]].delete(from); g[0] = to; (byDay[to] = byDay[to] || []).push(g); pd[g[1]].add(to); pd[g[2]].add(to); };
+    for (let pass = 0; pass < 3; pass++) {
+      for (let d = 1; d <= lastDay(); d++) {
+        if (cnt(d) >= floor) continue;
+        const end = lastDay();
+        if (d < end) for (let e = d + 1; e <= Math.min(end, d + 3) && cnt(d) < floor; e++) {   // pull games in from the next few days
+          for (const g of (byDay[e] || []).slice()) {
+            if (cnt(d) >= floor) break;
+            if (e !== end && cnt(e) <= floor) break;   // don't make another short day
+            if (okAt(g[1], e, d) && okAt(g[2], e, d)) move(g, d);
+          }
+        }
+        if (cnt(d) && cnt(d) < floor && d >= lastDay() - 1) {   // the season's last days: back into earlier days
+          for (const g of byDay[d].slice()) for (let e = d - 1; e >= Math.max(1, d - 20); e--) {
+            if (cnt(e) >= cap) continue;
+            if (okAt(g[1], d, e) && okAt(g[2], d, e)) { move(g, e); break; }
+          }
+        }
+      }
+    }
+    return s;
+  }
   function makeSchedule(seed) {
     let best = null, bestSc = null;
-    // never more than dayCap() games a day (8 at most); the variations just try different paces
+    // 15+ players: each day aims for dayTarget(); smaller leagues: never more than dayCap() a day, the variations just try different paces
     const M = dayCap();
-    const caps = [() => M, (d, r) => M - 1 + Math.floor(r() * 2), (d, r) => M - 2 + Math.floor(r() * 3), () => M];
+    const caps = b2bOn() ? [(d, r) => dayTarget(r)] : [() => M, (d, r) => M - 1 + Math.floor(r() * 2), (d, r) => M - 2 + Math.floor(r() * 3), () => M];
     const want = N * gamesPerPlayer() / 2;
     for (let t = 0; t < 60 && (t < 24 || !best); t++) {
       const s = trySchedule(seed + t * 7919, caps[t % caps.length]);
@@ -1630,7 +1690,7 @@ const L = (() => {
       if (!best || sc.score < bestSc.score) { best = s; bestSc = sc; }
     }
     if (!best) throw new Error('Could not build a schedule for this league setup.');
-    return best.sort((u, v) => u[0] - v[0]);
+    return evenOut(best).sort((u, v) => u[0] - v[0]);
   }
 
   /* ---------- Game state from rolls ---------- */
@@ -5660,7 +5720,7 @@ const E = (() => {
       '<div class="frow">' +
       (s.phase === 'done' ? '<button type="button" class="btn primary" data-act="newseason">' + 'Start Season ' + (s.n + 1) + '</button>' : '') +
       (!anyRolls && s.phase === 'reg' ? '<button type="button" class="btn" data-act="setupopen">Choose who’s playing</button>' + '<button type="button" class="btn" data-act="regen">' + (S.confirm === 'regen' ? 'Tap again to make a new schedule' : 'Make a new schedule') + '</button>' : '') +
-      '</div><div class="note">' + (anyRolls ? 'The schedule is locked once a game has been logged.' : 'You can reshuffle the schedule until the first roll is logged.') + ' Every player plays ' + L.gamesPerPlayer() + ' games with at least one rest day between games.</div></div></div>';
+      '</div><div class="note">' + (anyRolls ? 'The schedule is locked once a game has been logged.' : 'You can reshuffle the schedule until the first roll is logged.') + ' Every player plays ' + L.gamesPerPlayer() + ' games' + (L.N >= 15 ? ', usually with a rest day between them (now and then back to back, never three days in a row).' : ' with at least one rest day between games.') + '</div></div></div>';
     const lb = c.lastBackup;
     if (Store.mode === 'cloud') out += '<div class="panel"><div class="form"><h3 class="h3">Account</h3><div class="note">Signed in as <b>' + esc(Cloud.user && Cloud.user.email) + '</b>. Your league saves to this account automatically.</div><div class="frow"><button type="button" class="btn" data-act="signout">' + (S.confirm === 'signout' ? 'Tap again to sign out' : 'Sign out') + '</button></div></div></div>';
     if (Store.mode === 'db') out += '<div class="panel"><div class="form"><h3 class="h3">Backup</h3><div class="note">Download your whole league as one file: every season, game and setting. Use it to move the league to the new website (Settings → Restore there).</div><div class="frow"><button type="button" class="btn primary" data-act="backup">Download backup</button></div></div></div>';
