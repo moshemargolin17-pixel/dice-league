@@ -2196,7 +2196,7 @@ const E = (() => {
     cfg.players.forEach((pl, i) => {
       const dn = cfg.mode !== '2v2' && /^Team (\d+)$/.exec(pl.name || '');   // default names go back to "Player 7"
       if (dn) pl.name = 'Player ' + dn[1];
-      if (cfg.mode === '2v2') {   // a team: captain first, then the teammate
+      if (cfg.mode === '2v2') {   // a team: its two players
         const m = Array.isArray(pl.members) ? pl.members : [];
         pl.members = [0, 1].map(k => { const lvl = Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].lvl) || 3))); return { name: String((m[k] && m[k].name) || 'Player ' + (2 * i + k + 1)).slice(0, 28), lvl, dl: Math.max(1, Math.min(5, Math.round(+(m[k] && m[k].dl) || lvl))) }; });
       }
@@ -2311,7 +2311,7 @@ const E = (() => {
   /* ---------- 2 vs 2: before each roll a hidden 7-sided die picks which teammate the roll's points go to ----------
      The better offensive player gets 4 of the 7 numbers, 5 when it's crunch time: the last roll of Q1-Q3, the last 3 rolls of the 4th quarter
      when the game is within 10 points before the roll (a blowout gets no boost), and every overtime roll. 2 or 3 stars better: 5 (6 at crunch time);
-     4 stars better (5 stars with 1 star): 6 every roll. Two players with the same offense split it evenly. The captain is only a title. */
+     4 stars better (5 stars with 1 star): 6 every roll. Two players with the same offense split it evenly. */
   const is2 = () => !!(S.cfg && S.cfg.mode === '2v2');
   const betterNums = (d, last) => (d >= 4 ? 6 : d >= 2 ? (last ? 6 : 5) : (last ? 5 : 4));   // d: how many stars better, 1 or more
   const d7 = key => { let h = L.hashStr(key); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return ((h >>> 0) % 7) + 1; };   // the same roll always lands the same way, and nobody sees it
@@ -2364,7 +2364,7 @@ const E = (() => {
   // the game screen's box score: shown from the first roll; nothing about who shoots next
   function box2(g) {
     const b = mateBox(g, D.season.n, D.ru), last = g.rolls.length - 1;
-    const row = (sd, k) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = b[sd][k]; return '<tr><td class="l">' + esc(tm.members[k].name) + (k ? '' : ' <small class="muted">C</small>') + '</td><td>' + x.pts + '</td><td>' + x.cl + '</td><td>' + x.sh + '</td></tr>'; };
+    const row = (sd, k) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = b[sd][k]; return '<tr><td class="l">' + esc(tm.members[k].name) + '</td><td>' + x.pts + '</td><td>' + x.cl + '</td><td>' + x.sh + '</td></tr>'; };
     const team = sd => '<tr class="bx-team"><td class="l" colspan="4">' + esc(pname(sd === 'a' ? g.a : g.h)) + '</td></tr>' + row(sd, 0) + row(sd, 1);
     const lastLine = last >= 0 ? '<div class="bx-last"><small class="muted">Roll ' + (last + 1) + '</small> ' + ['a', 'h'].map((sd, j) => { const k = shooterOf(g, D.season.n, D.ru, last, sd), tm = S.cfg.players[sd === 'a' ? g.pa : g.ph]; return '<b>' + esc(tm.members[k].name) + '</b> ' + g.rolls[last][j]; }).join(' · ') + (clutchRoll(last) ? ' <small class="muted">· clutch</small>' : '') + '</div>' : '';
     return '<section class="matchup-panel box2"><h3 class="h3">Box score</h3>' + lastLine + '<div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Pts</th><th title="Last 3 rolls of the 4th quarter and overtime">Clutch</th><th title="Rolls with the ball">Shots</th></tr>' + team('a') + team('h') + '</table></div></section>';
@@ -2372,7 +2372,7 @@ const E = (() => {
   /* 2 vs 2 advantages. Offense is each player's own; defense is the team's: the two defense skills averaged (in stars, rounded).
      Each player's offense against the other team's defense gives calls like 1 vs 1: the shooter's offense calls if he's better,
      the defense's calls on him if the defense is better. Home calls are shared. A call is for one player and only counts on a roll
-     he shoots; if the hidden die gives that roll to his teammate, the call comes back. A player keeps all his calls however few shots he gets. Pools: o0/o1 offense for our captain/teammate, d0/d1 defense on theirs, x home. */
+     he shoots; if the hidden die gives that roll to his teammate, the call comes back. A player keeps all his calls however few shots he gets. Pools: o0/o1 offense for our player 1/player 2, d0/d1 defense on theirs, x home. */
   const two = () => is2() && !QUICK;
   const teamDef = tm => 6 - Math.round(((6 - tm.members[0].dl) + (6 - tm.members[1].dl)) / 2);   // a skill level, 1 is best
   const otherSd = sd => (sd === 'a' ? 'h' : 'a');
@@ -2440,7 +2440,7 @@ const E = (() => {
   }
   // a call shows on its roll only if its player has the ball (otherwise it comes back)
   const callShows = (g, c) => !two() || c.p == null || live2(g, c, D.season.n, D.ru);
-  const mateLine = (g, sd) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = mateSplit(g, D.season.n, D.ru)[sd]; return tm && tm.members ? '<div class="mates">' + tm.members.map((m, k) => esc(m.name) + (k ? '' : ' <small>C</small>') + ' <b class="num">' + x[k] + '</b>').join(' · ') + '</div>' : ''; };
+  const mateLine = (g, sd) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = mateSplit(g, D.season.n, D.ru)[sd]; return tm && tm.members ? '<div class="mates">' + tm.members.map((m, k) => esc(m.name) + ' <b class="num">' + x[k] + '</b>').join(' · ') + '</div>' : ''; };
   const shotBy = (g, i, sd) => { if (!two()) return ''; const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph]; return tm && tm.members ? ' <small class="muted">' + esc(tm.members[shooterOf(g, D.season.n, D.ru, i, sd)].name) + '</small>' : ''; };
   const guestP = lvl => ({ skillLevel: lvl || 3, rating: 2 * (6 - (lvl || 3)), type: 'n' });
   const P = p => { if (!QUICK) return S.cfg.players[pid(p)]; const d = QUICK.doc, lvl = d.skill && d.skill[p], pl = null; return pl ? (lvl ? Object.assign({}, pl, { skillLevel: lvl, rating: 2 * (6 - lvl) }) : pl) : guestP(lvl); };
@@ -3500,12 +3500,12 @@ const E = (() => {
         (D.ru.lead ? 'Calls must be made 3 or more rolls ahead. Before roll 1, any roll can be called; in overtime, the next roll can. Overtime uses leftover calls only.' : 'A call can be made any time, for the next roll or any roll after it. Overtime uses leftover calls only.'),
         '<b>Automatic</b> (the default) makes the calls for you; switch a game to <b>Manual</b> to make them yourself. When a call comes up, the game screen says which die to re-roll: offense first, then defense. Enter the numbers that count.']) +
       (is2() ? sec('2 vs 2', [
-        'Each roll, a hidden 7-sided die picks which teammate scores. The better offensive player gets 4 of the 7 numbers; 2 or 3 stars better, 5; 4 stars better, 6. The same offense splits it evenly.',
+        'Each roll, a hidden 7-sided die picks which of the two players scores. The better offensive player gets 4 of the 7 numbers; 2 or 3 stars better, 5; 4 stars better, 6. With the same offense neither is preferred: it splits evenly.',
         'Crunch time gives the better player one more number: the last roll of Q1–Q3, the last 3 rolls of the 4th when the game is within 10, and every overtime roll.',
-        'The hot hand takes crunch time: a teammate 5+ points ahead of the better player in that quarter (end of Q1–Q3), or 10+ ahead in the game (late in the 4th and overtime), gets 5 of 7.',
+        'The hot hand takes crunch time: a player 5+ points ahead of the other in that quarter (end of Q1–Q3), or 10+ ahead in the game (late in the 4th and overtime), gets 5 of 7.',
         'Offense is each player’s own. Team defense is the two defense skills averaged. Each player’s offense against the other team’s defense gives calls like 1 vs 1; home calls are shared.',
-        'A call only counts on a roll its player shoots. If his teammate gets the roll, the call comes back, so a player always gets to use his calls.',
-        'The captain is a title only. Clutch points are the last 3 rolls of the 4th quarter and overtime.']) : '') +
+        'A call only counts on a roll its player shoots. If the other player gets the roll, the call comes back, so a player always gets to use his calls.',
+        'Clutch points are the last 3 rolls of the 4th quarter and overtime.']) : '') +
       sec('Standings and the playoffs', [
         'Clinch marks show only when mathematically certain: ' + markKeys().map(k => '<b>' + k + '</b> ' + MARK_SHORT()[k].toLowerCase()).join(', ') + '.',
         'Clinch and elimination marks count the tiebreakers: a player who can at best tie, and would lose the tiebreaker, is marked out right away.',
@@ -4101,7 +4101,7 @@ const E = (() => {
         list.forEach(({ g, d, n: sn }) => { const x = mateBox(g, sn, d.ru)[g.pa === id ? 'a' : 'h']; n++; [0, 1].forEach(k => { pts[k] += x[k].pts; cl[k] += x[k].cl; hi[k] = Math.max(hi[k], x[k].pts); }); });
         const tot = pts[0] + pts[1];
         return '<h3 class="h3" style="margin:8px 0">' + title + ' <small class="muted">' + n + (n === 1 ? ' game' : ' games') + '</small></h3><div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Offense</th><th>Defense</th><th>Points</th><th>Per game</th><th>Share</th><th>Clutch</th><th>High</th></tr>' +
-          pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + (k ? '' : ' <small class="muted">Captain</small>') + '</td><td>' + starText(m.lvl) + '</td><td>' + starText(m.dl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + cl[k] + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div>';
+          pl.members.map((m, k) => '<tr><td class="l">' + esc(m.name) + '</td><td>' + starText(m.lvl) + '</td><td>' + starText(m.dl) + '</td><td>' + pts[k] + '</td><td>' + avgTxt(pts[k], n) + '</td><td>' + (tot ? Math.round(100 * pts[k] / tot) + '%' : '—') + '</td><td>' + cl[k] + '</td><td>' + hi[k] + '</td></tr>').join('') + '</table></div>';
       };
       const reg = mineAll.filter(x => x.g.type === 'reg'), post = mineAll.filter(x => x.g.type !== 'reg');
       return '<div class="panel"><div class="pmuted">Team defense ' + starText(teamDef(pl)) + '</div>' + table(reg, 'Players · Regular season') + (post.length ? table(post, 'Players · Playoffs') : '') + '</div>';
@@ -5651,19 +5651,19 @@ const E = (() => {
     const seg = '<div class="seg sm">' + [['reg', 'Regular season'], ['post', 'Playoffs']].map(([k, l]) => '<button type="button" class="' + (ph === k ? 'on' : '') + '" data-act="mph" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
     if (!shown.length) return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Players</h2><div class="hrow" style="width:auto">' + seg + seasonPicker() + '</div></div><div class="panel"><div class="empty">No playoff games yet this season.</div></div></div>';
     return '<div class="stack" style="gap:16px"><div class="shead"><h2 class="h2">Players</h2><div class="hrow" style="width:auto">' + seg + seasonPicker() + '</div></div><div class="panel"><div class="tscroll"><table class="tbl"><tr><th>#</th><th class="l">Player</th><th class="l">Team</th><th>GP</th>' + th('pts', 'Points') + th('ppg', 'PPG') + th('cl', 'Clutch') + th('hi', 'High') + '</tr>' +
-      shown.map((r, i) => '<tr><td>' + (i + 1) + '</td><td class="l">' + esc(r.m.name) + (r.k ? '' : ' <small class="muted">C</small>') + '</td><td class="l">' + teamLink(r.seat) + '</td><td>' + r.gp + '</td><td>' + r.pts + '</td><td>' + (r.gp ? (r.pts / r.gp).toFixed(1) : '—') + '</td><td>' + r.cl + '</td><td>' + r.hi + '</td></tr>').join('') + '</table></div></div></div>';
+      shown.map((r, i) => '<tr><td>' + (i + 1) + '</td><td class="l">' + esc(r.m.name) + '</td><td class="l">' + teamLink(r.seat) + '</td><td>' + r.gp + '</td><td>' + r.pts + '</td><td>' + (r.gp ? (r.pts / r.gp).toFixed(1) : '—') + '</td><td>' + r.cl + '</td><td>' + r.hi + '</td></tr>').join('') + '</table></div></div></div>';
   }
   // 2 vs 2: each team's name, short name, captain and teammate with their skill
   function teamsPanel2() {
     const c = S.cfg, sk = (id, v) => '<select id="' + id + '" aria-label="Skill in stars, 5 is best">' + SKILL_LEVELS.map(x => '<option value="' + x + '"' + (v === x ? ' selected' : '') + ' aria-label="' + starWord(x) + '">' + starText(x) + '</option>').join('') + '</select>';
     return '<div class="panel"><form class="form" data-form="teams"><div class="shead"><h3 class="h3">Teams</h3></div><div class="tcards">' +
       c.players.map((pl, p) => { if (pl.deleted) return ''; const seat = seatOf(p), m = pl.members;
-        const mate = k => '<div class="tc-mate"><label class="tc-role" for="pm' + k + 'n' + p + '">' + (k ? 'Teammate' : 'Captain') + '</label><input type="text" class="tc-nm" id="pm' + k + 'n' + p + '" value="' + esc(m[k].name) + '" maxlength="28">' +
+        const mate = k => '<div class="tc-mate"><label class="tc-role" for="pm' + k + 'n' + p + '">' + (k ? 'Player 2' : 'Player 1') + '</label><input type="text" class="tc-nm" id="pm' + k + 'n' + p + '" value="' + esc(m[k].name) + '" maxlength="28">' +
           '<label class="tc-sk"><span>Offense</span>' + sk('pm' + k + 's' + p, m[k].lvl) + '</label><label class="tc-sk"><span>Defense</span>' + sk('pm' + k + 'd' + p, m[k].dl) + '</label></div>';
         return '<div class="tcard"><div class="tc-head"><span class="tc-no">' + (p + 1) + '</span><input type="text" class="tc-team" id="pn' + p + '" value="' + esc(pl.name) + '" maxlength="28" aria-label="Team ' + (p + 1) + ' name"><input type="text" class="tc-short" id="psh' + p + '" value="' + esc(pl.short) + '" maxlength="4" aria-label="Short name" title="Short name">' +
           '<span class="tc-seat">' + (seat >= 0 ? esc(groupLabel(seat) || 'Playing') : '<span class="muted">Not playing</span>') + (seat < 0 ? ' <button type="button" class="linkbtn" data-act="delplayer" data-v="' + p + '">' + (S.confirm === 'del' + p ? 'Tap again to delete' : 'Delete') + '</button>' : '') + '</span></div>' + mate(0) + mate(1) + '</div>'; }).join('') + '</div><button type="submit" class="btn primary">Save teams</button></form>' +
       '<form class="form addplayer" data-form="addplayer"><h3 class="h3">Add a team</h3><div class="frow"><div class="field"><label for="addName">Team name</label><input type="text" id="addName" maxlength="28"></div><div class="field short"><label for="addShort">Short name</label><input type="text" id="addShort" maxlength="4" placeholder="Auto"></div></div>' +
-      '<div class="frow"><div class="field"><label for="addM0">Captain</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Offense</label>' + sk('addM0s', 3) + '</div><div class="field short"><label for="addM0d">Defense</label>' + sk('addM0d', 3) + '</div><div class="field"><label for="addM1">Teammate</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Offense</label>' + sk('addM1s', 3) + '</div><div class="field short"><label for="addM1d">Defense</label>' + sk('addM1d', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
+      '<div class="frow"><div class="field"><label for="addM0">Player 1</label><input type="text" id="addM0" maxlength="28"></div><div class="field short"><label for="addM0s">Offense</label>' + sk('addM0s', 3) + '</div><div class="field short"><label for="addM0d">Defense</label>' + sk('addM0d', 3) + '</div><div class="field"><label for="addM1">Player 2</label><input type="text" id="addM1" maxlength="28"></div><div class="field short"><label for="addM1s">Offense</label>' + sk('addM1s', 3) + '</div><div class="field short"><label for="addM1d">Defense</label>' + sk('addM1d', 3) + '</div></div><div><button type="submit" class="btn">Add team</button></div><div class="note">New teams can play starting next season.</div></form></div>';
   }
   // who plays this season: 30 seats, 5 to a division. Choosing someone already seated swaps the two.
   function identityRoster() { return Array.from({ length: L.N }, (_, i) => i); }
@@ -5768,7 +5768,7 @@ const E = (() => {
     let out = '';
     // 1) what this roll needs (advantage re-rolls)
     const now0 = ru.adv ? g.calls.filter(c => c.r === st.n) : [], now = now0.filter(c => callShows(g, c)), back = now0.filter(c => !callShows(g, c));
-    if (back.length) out += '<div class="note">' + back.map(c => (c.t === 'o' ? callText(g, c).who + '’s offense call comes back: ' + esc((((S.cfg.players[c.s === 'a' ? g.pa : g.ph] || {}).members || [])[1 - c.p] || {}).name || 'his teammate') + ' has the ball.' : callText(g, c).who + ': comes back, he doesn’t have the ball.')).join(' ') + '</div>';
+    if (back.length) out += '<div class="note">' + back.map(c => (c.t === 'o' ? callText(g, c).who + '’s offense call comes back: ' + esc((((S.cfg.players[c.s === 'a' ? g.pa : g.ph] || {}).members || [])[1 - c.p] || {}).name || 'the other player') + ' has the ball.' : callText(g, c).who + ': comes back, he doesn’t have the ball.')).join(' ') + '</div>';
     if (now.length) out += '<div class="callnow">' + now.map(c => { const t = callText(g, c); return '<div><b>Advantage roll</b> · ' + t.who + ' (' + t.tag + '): ' + t.how + '.</div>'; }).join('') + '<small>' + (now.length > 1 ? 'Offense re-roll first, then defense. ' : '') + 'Enter the numbers that count.</small></div>';
     // 2) dice pad
     const faces = ru.faces || Array.from({ length: 13 }, (_, i) => i);
@@ -6540,7 +6540,7 @@ const E = (() => {
       if (!name) { toast(is2() ? 'Type a name for the new team.' : 'Type a name for the new player.'); return; }
       if (is2()) {
         const m0 = (document.getElementById('addM0').value || '').trim().slice(0, 28), m1 = (document.getElementById('addM1').value || '').trim().slice(0, 28);
-        if (!m0 || !m1) { toast('Type the captain and the teammate.'); return; }
+        if (!m0 || !m1) { toast('Type both players.'); return; }
         const short2 = (document.getElementById('addShort').value || '').trim().slice(0, 4).toUpperCase();
         const t2 = { name, members: [{ name: m0, lvl: +document.getElementById('addM0s').value || 3, dl: +document.getElementById('addM0d').value || 3 }, { name: m1, lvl: +document.getElementById('addM1s').value || 3, dl: +document.getElementById('addM1d').value || 3 }] };
         if (short2) t2.short = short2;
