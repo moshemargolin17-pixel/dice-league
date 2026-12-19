@@ -4821,20 +4821,19 @@ const E = (() => {
 
   /* ---------- League setup: players, conferences and divisions, games, playoffs ---------- */
   const SETUP_SIZES = [5, 10, 15, 20, 24, 30];
-  const SETUP_SPLITS = { 5: [[0, 0]], 10: [[0, 0]], 15: [[0, 3]], 20: [[2, 0], [2, 2]], 24: [[2, 0]], 30: [[2, 3]] };
+  const SETUP_SPLITS = { 5: [[0, 0]], 10: [[0, 0]], 15: [[0, 3]], 20: [[2, 0]], 24: [[2, 0]], 30: [[2, 3]] };
   // games: how many times you play each division rival / the rest of your conference / the other conference.
   // The even ones (every pair meets an even number of times) split home and away evenly. Listed shortest season first.
   const SETUP_FORMATS = {
     '5:0x0': [{ same: 1 }, { same: 2 }, { same: 5 }],   // 4, 8, 20
     '10:0x0': [{ same: 1 }, { same: 2 }, { same: 5 }],   // 9, 18, 45
     '15:0x3': [{ div: 2, same: 1 }, { div: 3, same: 2 }, { div: 6, same: 4 }],   // 18, 32, 64
-    '20:2x0': [{ same: 2, other: 1 }, { same: 4, other: 2 }, { same: 6, other: 2 }, { same: 6, other: 3 }],   // 28, 56, 74, 84
-    '20:2x2': [{ div: 5, same: 4, other: 2 }, { div: 7, same: 4, other: 2 }, { div: 5, same: 4, other: 4 }, { div: 8, same: 6, other: 2 }],   // 2 divisions of 5 in each conference
+    '20:2x0': [{ same: 2, other: 1 }, { same: 4, other: 2 }, { same: 6, other: 2 }],   // 28, 56, 74
     '24:2x0': [{ same: 1, other: 0 }, { same: 2, other: 1 }, { same: 4, other: 2 }],   // 11, 34, 68
     '30:2x3': [{ div: 3, same: 2, other: 1 }, { div: 4, same: 2, other: 2 }, { div: 4, same: 3, other: 2 }, { div: 5, same: 3, other: 2 }],   // 47, 66, 76, 80
   };
   // the season length picked when you choose a size and layout
-  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 18, '15:0x3': 32, '20:2x0': 56, '20:2x2': 68, '24:2x0': 34, '30:2x3': 80 };
+  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 18, '15:0x3': 32, '20:2x0': 56, '24:2x0': 34, '30:2x3': 80 };
   // playoff sizes by players per conference, and the one a new size starts on
   const SETUP_PLAYOFFS = { 5: [2, 3], 10: [4, 6], 12: [7], 15: [8] };
   const SETUP_PO_DEFAULT = { 5: { spots: 3, playIn: false }, 10: { spots: 6, playIn: false }, 12: { spots: 7, playIn: true }, 15: { spots: 8, playIn: true } };
