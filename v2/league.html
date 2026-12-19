@@ -1267,6 +1267,7 @@ button.cday:hover{background:var(--panel-2)}
 .bpair{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:14px;position:relative}
 .bround:not(.r3) .bpair::after{content:"";position:absolute;right:-15px;top:25%;bottom:25%;width:14px;border:2px solid var(--line);border-left:0;border-radius:0 6px 6px 0}
 .bround.r2 .bbox,.bround.r3 .bbox{position:relative}
+.bround.rfirst .bbox::before{display:none}
 .bround.r2 .bbox::before,.bround.r3 .bbox::before{content:"";position:absolute;left:-15px;top:50%;width:13px;border-top:2px solid var(--line)}
 .bone{flex:1;display:flex;flex-direction:column;justify-content:center}
 .bbox{appearance:none;display:block;width:100%;text-align:left;background:var(--panel-2);color:var(--ink);border:1px solid var(--border);border-radius:calc(var(--radius) - 2px);padding:0;cursor:pointer;overflow:hidden;position:relative;font:inherit}
@@ -1455,7 +1456,7 @@ const L = (() => {
     return {
       n: x.n, c: x.c || 0, d: x.d || 0,
       format: { div: f.div || 0, same: f.same || 1, other: f.other || 0 },
-      playoffs: { spots: po.spots || 0, playIn: !!(po.playIn && po.spots === 8), ...(po.perDiv && po.spots && x.d ? { perDiv: po.perDiv } : {}), ...(boOf(po.bo) ? { bo: boOf(po.bo) } : {}) },
+      playoffs: { spots: po.spots || 0, playIn: !!(po.playIn && (po.spots === 8 || po.spots === 7)), ...(boOf(po.bo) ? { bo: boOf(po.bo) } : {}) },
     };
   }
   function use(shape) {
@@ -1479,7 +1480,9 @@ const L = (() => {
   function lines() {
     const po = SH.playoffs;
     if (!po || !po.spots) return null;
-    return { spots: po.spots, playIn: po.playIn, direct: po.playIn ? 6 : po.spots, post: po.playIn ? 10 : po.spots, divSeed: po.spots === 6 && SH.d > 0 && !po.perDiv, perDiv: po.perDiv || 0, hasDivs: SH.d > 0 };
+    // a play-in: top 8 has 7-10 play for the last two spots, top 7 has 7 v 8 for the last one
+    const pi = !!po.playIn, kind = pi ? (po.spots === 8 ? '7-10' : '7v8') : '';
+    return { spots: po.spots, playIn: pi, piKind: kind, direct: pi ? 6 : po.spots, post: pi ? (po.spots === 8 ? 10 : 8) : po.spots, divSeed: false, perDiv: 0, hasDivs: SH.d > 0 };
   }
 
   function rng(seed) {
@@ -1608,7 +1611,7 @@ const L = (() => {
           for (const q of pool) {
             if (q === p || used.has(q)) continue;
             const k = key(p, q);
-            if (!left[k].length) continue;
+            if (!left[k] || !left[k].length) continue;   // pairs that never meet have no list
             const t = (tired(p) ? 1 : 0) + (tired(q) ? 1 : 0);
             if (t && !b2bOK(t)) continue;
             const since = day - (met[k] ?? -99);
@@ -1823,11 +1826,60 @@ const L = (() => {
   /* ---------- Playoffs ---------- */
   const R1_PAIRS = [[1, 8], [4, 5], [3, 6], [2, 7]];
   const HOME_GAMES = { 1: [1], 3: [1, 3], 5: [1, 2, 5], 7: [1, 2, 5, 7] };
-  // Series length by round (1 first round, 2 second round, 3 conference final, 4 Finals), by playoff size.
-  const SERIES_BO = { 4: { 2: 3, 3: 5, 4: 7 }, 6: { 1: 3, 2: 5, 3: 7, 4: 7 }, 8: { 1: 7, 2: 7, 3: 7, 4: 7 } };
-  const seriesBo = round => (round === 0 ? 1 : (SH.playoffs.bo || {})[round] || (SERIES_BO[SH.playoffs.spots] || SERIES_BO[8])[round] || 7);
-  // the rounds this league's playoffs have (no first round with 4 spots; one conference: its final is the Finals)
-  const poRounds = () => { const sp = SH.playoffs.spots, out = []; if (!sp) return out; for (let r = sp === 4 ? 2 : 1; r <= 3; r++) out.push(r); if (confCount() > 1) out.push(4); return out; };
+  /* Each conference's bracket by how many make it, as series in the order they're played. A side is a seed ['s', k]
+     or the winner of an earlier series ['w', key]. Rounds: 1 first round, 2 second round, 3 conference final (4 is the Finals).
+     8: 1v8 4v5 3v6 2v7. 7: 1 has a bye, 4v5 2v7 3v6. 6: 1 and 2 have byes, 4v5 3v6. 4: 1v4 2v3. 3: 1 has a bye, 2v3. 2: 1v2. */
+  function confNodes(K) {
+    const out = [], add = (round, slot, a, b) => out.push({ key: 'r' + round + '-' + slot, round, slot, a, b });
+    if (K === 8) { R1_PAIRS.forEach(([x, y], k) => add(1, k, ['s', x], ['s', y])); add(2, 0, ['w', 'r1-0'], ['w', 'r1-1']); add(2, 1, ['w', 'r1-2'], ['w', 'r1-3']); }
+    else if (K === 7) { add(1, 0, ['s', 4], ['s', 5]); add(1, 1, ['s', 2], ['s', 7]); add(1, 2, ['s', 3], ['s', 6]); add(2, 0, ['s', 1], ['w', 'r1-0']); add(2, 1, ['w', 'r1-1'], ['w', 'r1-2']); }
+    else if (K === 6) { add(1, 0, ['s', 4], ['s', 5]); add(1, 1, ['s', 3], ['s', 6]); add(2, 0, ['s', 1], ['w', 'r1-0']); add(2, 1, ['s', 2], ['w', 'r1-1']); }
+    else if (K === 3) { add(2, 0, ['s', 2], ['s', 3]); add(3, 0, ['s', 1], ['w', 'r2-0']); return out; }
+    else if (K === 2) { add(3, 0, ['s', 1], ['s', 2]); return out; }
+    else { add(2, 0, ['s', 1], ['s', 4]); add(2, 1, ['s', 2], ['s', 3]); }
+    add(3, 0, ['w', 'r2-0'], ['w', 'r2-1']);
+    return out;
+  }
+  const poNodes = () => (SH.playoffs.spots ? confNodes(SH.playoffs.spots) : []);
+  const nodeId = (key, c) => key.replace('-', '-' + c + '-');   // 'r2-1' in conference 0 is series 'r2-0-1'
+  // Plays a conference's bracket from its field (seeds in order): sim(id, hi, lo, round) gives each series' winner. Returns the champion.
+  function runBracket(c, f, sim) {
+    const W = {}, side = x => (x[0] === 's' ? f[x[1] - 1] : W[x[1]]);
+    let w = null;
+    poNodes().forEach(n => { let a = side(n.a), b = side(n.b); if (a != null && b != null && f.indexOf(b) < f.indexOf(a)) [a, b] = [b, a]; w = W[n.key] = sim(nodeId(n.key, c), a, b, n.round); });
+    return w;
+  }
+  // The playoff field from a conference's postseason seeds, playing any play-in: sim(id, hi, lo) gives a play-in game's winner.
+  function playInField(c, sd, sim) {
+    const ln = lines();
+    if (!ln.playIn) return sd.slice(0, ln.spots);
+    if (ln.piKind === '7v8') return sd.slice(0, 6).concat([sim('pi7-' + c, sd[6], sd[7])]);
+    const w78 = sim('pi78-' + c, sd[6], sd[7]), l78 = w78 === sd[6] ? sd[7] : sd[6];
+    return sd.slice(0, 6).concat([w78, sim('pi8-' + c, l78, sim('pi910-' + c, sd[8], sd[9]))]);
+  }
+  // the rounds this league's playoffs have (one conference: its final is the Finals)
+  const poRounds = () => { const out = [...new Set(poNodes().map(n => n.round))]; if (out.length && confCount() > 1) out.push(4); return out; };
+  /* Default series lengths: best of 7 everywhere, unless the most postseason games one player could play (play-in included)
+     would reach half their regular season. Then the longest series come down by 2, the earliest round first, so the lengths
+     stay as even as they can, the early rounds shorter, down to single games if need be. A round chosen in Settings overrides it. */
+  let BO_MEMO = null;
+  function defaultBo() {
+    if (BO_MEMO && BO_MEMO.sh === SH) return BO_MEMO.bo;
+    const rs = poRounds(), ln = lines(), bo = {};
+    rs.forEach(r => { bo[r] = 7; });
+    if (ln) {
+      const extra = ln.playIn ? (ln.piKind === '7-10' ? 2 : 1) : 0, limit = Math.ceil(gamesPerPlayer() / 2) - 1;
+      for (let guard = 0; guard < 50; guard++) {
+        if (extra + rs.reduce((t, r) => t + bo[r], 0) <= limit) break;
+        const top = Math.max(...rs.map(r => bo[r]));
+        if (top <= 1) break;
+        bo[rs.find(r => bo[r] === top)] -= 2;
+      }
+    }
+    BO_MEMO = { sh: SH, bo };
+    return bo;
+  }
+  const seriesBo = round => (round === 0 ? 1 : (SH.playoffs.bo || {})[round] || defaultBo()[round] || 7);
   const winsNeeded = bo => Math.ceil(bo / 2);
   function homeFor(series, gameNo) {
     return HOME_GAMES[series.bo].includes(gameNo) ? series.hi : series.lo;
@@ -1837,7 +1889,7 @@ const L = (() => {
     get N() { return N; }, confOf, divOf, rng, hashStr, buildMatchups, makeSchedule, scoreSchedule,
     periodOf, clockAfter, perLabel, fmtClock, gameState, standings, rankGroup, confIds, divIds, allIds,
     R1_PAIRS, winsNeeded, homeFor, pct,
-    DEFAULT_SHAPE, normShape, use, shape, hasDivs, confCount, divCount, gamesPerPlayer, lines, seriesBo, poRounds, dayCap
+    DEFAULT_SHAPE, normShape, use, shape, hasDivs, confCount, divCount, gamesPerPlayer, lines, seriesBo, poRounds, dayCap, defaultBo, confNodes, poNodes, nodeId, runBracket, playInField
   };
 })();
 
@@ -2666,12 +2718,6 @@ const E = (() => {
     const play = (a, h) => { let x = score(a, h, false), y = score(h, a, true); if (x === y) { if (Math.random() < 0.5) x++; else y++; } return [x, y]; };
     const win = (hi, lo, bo) => { const need = Math.ceil(bo / 2); let x = 0, y = 0; for (let k = 0; x < need && y < need; k++) { const home = k % 2 ? lo : hi, away = home === hi ? lo : hi, [sa, sh] = play(away, home); if ((sh > sa ? home : away) === hi) x++; else y++; } return x >= need ? hi : lo; };
     const series = (hi, lo, r) => win(hi, lo, L.seriesBo(r));
-    const bracket = f => {
-      if (f.length >= 8) { const w = L.R1_PAIRS.map(([x, y]) => series(f[x - 1], f[y - 1], 1)); return series(series(w[0], w[1], 2), series(w[2], w[3], 2), 3); }
-      if (f.length >= 6) return series(series(f[0], series(f[3], f[4], 1), 2), series(f[1], series(f[2], f[5], 1), 2), 3);
-      if (f.length >= 4) return series(series(f[0], f[3], 2), series(f[1], f[2], 2), 3);
-      return f.length >= 2 ? series(f[0], f[1], 3) : f[0];
-    };
     const zero = () => D.rows.map(() => 0), title = zero(), aw = Object.fromEntries(AWARDS.map(k => [k, zero()])), RUNS = 500;
     for (let k = 0; k < RUNS; k++) {
       const games = base.concat(left.map(g => { const [x, y] = play(g.a, g.h); return { day: g.day, idx: g.idx, a: g.a, h: g.h, st: { final: true, a: x, h: y } }; }));
@@ -2679,15 +2725,7 @@ const E = (() => {
       const ar = awardRaces({ season: s, rows, reg: games });
       if (ar) AWARDS.forEach(a => { if (ar[a][0]) aw[a][ar[a][0].p]++; });
       if (!ln) continue;
-      const champs = confList().map(c => {
-        const sdd = confRank(rows, c).map(r => r.p);
-        let f;
-        if (ln.playIn) {
-          const w78 = win(sdd[6], sdd[7], 1), l78 = w78 === sdd[6] ? sdd[7] : sdd[6];
-          f = sdd.slice(0, 6).concat([w78, win(l78, win(sdd[8], sdd[9], 1), 1)]);
-        } else f = sdd.slice(0, ln.spots);
-        return bracket(f);
-      });
+      const champs = confList().map(c => L.runBracket(c, L.playInField(c, confRank(rows, c).map(r => r.p), (id, hi, lo) => win(hi, lo, 1)), (id, hi, lo, r) => series(hi, lo, r)));
       title[champs.length > 1 ? series(champs[0], champs[1], 4) : champs[0]]++;
     }
     const top = arr => arr.map((c, p) => ({ p, v: c / RUNS })).filter(x => x.v > 0).sort((x, y) => y.v - x.v).slice(0, 5);
@@ -2718,15 +2756,8 @@ const E = (() => {
     const conf = D.rows.map(() => 0), title = D.rows.map(() => 0), RUNS = 500, cs = confList();
     for (let r = 0; r < RUNS; r++) {
       const champs = cs.map(c => {
-        let f = s.post.po8 && s.post.po8[c] ? s.post.po8[c] : null;
-        if (!f) { const sd = s.post.seeds[c];
-          if (ln.playIn) { const w78 = play('pi78-' + c, sd[6], sd[7], 1), l78 = w78 === sd[6] ? sd[7] : sd[6]; f = sd.slice(0, 6).concat([w78, play('pi8-' + c, l78, play('pi910-' + c, sd[8], sd[9], 1), 1)]); }
-          else f = sd.slice(0, ln.spots); }
-        const id = (rd, k) => 'r' + rd + '-' + c + '-' + k;
-        let w;
-        if (ln.spots === 8) { const r1 = L.R1_PAIRS.map(([x, y], k) => play(id(1, k), f[x - 1], f[y - 1], L.seriesBo(1))); w = play(id(3, 0), play(id(2, 0), r1[0], r1[1], L.seriesBo(2)), play(id(2, 1), r1[2], r1[3], L.seriesBo(2)), L.seriesBo(3)); }
-        else if (ln.spots === 6) w = play(id(3, 0), play(id(2, 0), f[0], play(id(1, 0), f[3], f[4], L.seriesBo(1)), L.seriesBo(2)), play(id(2, 1), f[1], play(id(1, 1), f[2], f[5], L.seriesBo(1)), L.seriesBo(2)), L.seriesBo(3));
-        else w = play(id(3, 0), play(id(2, 0), f[0], f[3], L.seriesBo(2)), play(id(2, 1), f[1], f[2], L.seriesBo(2)), L.seriesBo(3));
+        const f = s.post.po8 && s.post.po8[c] ? s.post.po8[c] : L.playInField(c, s.post.seeds[c], (id, hi, lo) => play(id, hi, lo, 1));
+        const w = L.runBracket(c, f, (id, hi, lo, rd) => play(id, hi, lo, L.seriesBo(rd)));
         conf[w]++; return w;
       });
       title[two ? play('f', D.rows[champs[0]].pct >= D.rows[champs[1]].pct ? champs[0] : champs[1], D.rows[champs[0]].pct >= D.rows[champs[1]].pct ? champs[1] : champs[0], L.seriesBo(4)) : champs[0]]++;
@@ -2760,27 +2791,7 @@ const E = (() => {
     if (two) return confList().map(c => ({ title: confName(c), sub: '', ids: L.confIds(c) }));
     return [{ title: esc(S.cfg.leagueName), sub: '', ids: L.allIds() }];
   }
-  function seedRank(rows, ids) {
-    const byRecord = L.rankGroup(rows, ids);
-    const per = linesNow().perDiv;
-    if (per) {   // the top `per` of each division make it: division winners seeded first (by record), then the runners-up, then the 3rd places; everyone else after
-      const divs = [...new Set(ids.map(L.divOf))];
-      const ranked = divs.map(d => L.rankGroup(rows, ids.filter(p => L.divOf(p) === d)).map(r => r.p));
-      const inn = ranked.flatMap(r => r.slice(0, per));
-      const tiers = Array.from({ length: per }, (_, k) => L.rankGroup(rows, ranked.map(r => r[k]).filter(p => p != null)));
-      const order = tiers.flat().concat(L.rankGroup(rows, ids.filter(p => !inn.includes(p))));
-      const lead = order[0];
-      order.forEach(r => { r.gb = ((lead.w - r.w) + (r.l - lead.l)) / 2; });
-      return order;
-    }
-    if (!linesNow().divSeed) return byRecord;
-    const divs = [...new Set(ids.map(L.divOf))];
-    const winners = divs.map(d => L.rankGroup(rows, ids.filter(p => L.divOf(p) === d))[0].p);
-    const order = L.rankGroup(rows, winners).concat(L.rankGroup(rows, ids.filter(p => !winners.includes(p))));
-    const lead = order[0];
-    order.forEach(r => { r.gb = ((lead.w - r.w) + (r.l - lead.l)) / 2; });
-    return order;
-  }
+  function seedRank(rows, ids) { return L.rankGroup(rows, ids); }
 
   /* ---------- day flow ---------- */
   function dayGames(d, day) { return d.games.filter(g => g.day === day); }
@@ -2802,14 +2813,13 @@ const E = (() => {
     if (!ln) return null;
     const cs = confList(), stages = [];
     const ids = (r, slots) => cs.flatMap(c => slots.map(k => ['r' + r + '-' + c + '-' + k, L.seriesBo(r)]));
-    if (ln.playIn) {
+    if (ln.playIn && ln.piKind === '7v8') stages.push(cs.map(c => ['pi7-' + c, 1]));
+    else if (ln.playIn) {
       stages.push(cs.flatMap(c => [['pi78-' + c, 1], ['pi910-' + c, 1]]));
       stages.push(cs.map(c => ['pi8-' + c, 1]));
     }
-    if (ln.spots === 8) stages.push(ids(1, [0, 1, 2, 3]), ids(2, [0, 1]));
-    if (ln.spots === 6) stages.push(ids(1, [0, 1]), ids(2, [0, 1]));
-    if (ln.spots === 4) stages.push(ids(2, [0, 1]));
-    stages.push(ids(3, [0]));
+    const nodes = L.poNodes();
+    [...new Set(nodes.map(n => n.round))].forEach(r => stages.push(ids(r, nodes.filter(n => n.round === r).map(n => n.slot))));
     if (cs.length > 1) stages.push([['f', L.seriesBo(4)]]);
     const days = {};
     let start = ended + 2, last = ended;
@@ -2859,31 +2869,21 @@ const E = (() => {
       const seed = i => (post && s.post.seeds && s.post.seeds[c] ? s.post.seeds[c][i] : 'seed' + c + '-' + i);
       if (!post) for (let i = 0; i < ln.post; i++) last[seed(i)] = s.totalDays;   // seeds aren't known yet: say all play the last day
       let field;
-      if (ln.playIn) {
+      if (ln.playIn && ln.piKind === '7v8') {
+        add('pi7-' + c, 0, 1, () => [seed(6), seed(7)]);
+        field = i => (i < 6 ? seed(i) : win(byId['pi7-' + c]));
+      } else if (ln.playIn) {
         add('pi78-' + c, 0, 1, () => [seed(6), seed(7)]);
         add('pi910-' + c, 0, 1, () => [seed(8), seed(9)]);
         add('pi8-' + c, 0, 1, () => ready('pi78-' + c, 'pi910-' + c) && [lose(byId['pi78-' + c]), win(byId['pi910-' + c])]);
         field = i => (i < 6 ? seed(i) : i === 6 ? win(byId['pi78-' + c]) : win(byId['pi8-' + c]));
       } else field = seed;
-      const fieldReady = () => !ln.playIn || ready('pi78-' + c, 'pi8-' + c);
+      const fieldReady = () => !ln.playIn || (ln.piKind === '7v8' ? ready('pi7-' + c) : ready('pi78-' + c, 'pi8-' + c));
       const W = id => win(byId[id]);
-      if (ln.spots === 8) {
-        L.R1_PAIRS.forEach(([x, y], slot) => add('r1-' + c + '-' + slot, 1, L.seriesBo(1), () => fieldReady() && [field(x - 1), field(y - 1)]));
-        [0, 1].forEach(slot => add('r2-' + c + '-' + slot, 2, L.seriesBo(2), () => {
-          const a = 'r1-' + c + '-' + slot * 2, b = 'r1-' + c + '-' + (slot * 2 + 1);
-          return ready(a, b) && [W(a), W(b)];
-        }));
-      }
-      if (ln.spots === 6) {
-        add('r1-' + c + '-0', 1, L.seriesBo(1), () => fieldReady() && [field(3), field(4)]);
-        add('r1-' + c + '-1', 1, L.seriesBo(1), () => fieldReady() && [field(2), field(5)]);
-        [0, 1].forEach(slot => add('r2-' + c + '-' + slot, 2, L.seriesBo(2), () => ready('r1-' + c + '-' + slot) && [field(slot), W('r1-' + c + '-' + slot)]));
-      }
-      if (ln.spots === 4) {
-        add('r2-' + c + '-0', 2, L.seriesBo(2), () => fieldReady() && [field(0), field(3)]);
-        add('r2-' + c + '-1', 2, L.seriesBo(2), () => fieldReady() && [field(1), field(2)]);
-      }
-      add('r3-' + c + '-0', 3, L.seriesBo(3), () => ready('r2-' + c + '-0', 'r2-' + c + '-1') && [W('r2-' + c + '-0'), W('r2-' + c + '-1')]);
+      L.poNodes().forEach(n => {
+        const deps = [n.a, n.b].filter(x => x[0] === 'w').map(x => L.nodeId(x[1], c));
+        add(L.nodeId(n.key, c), n.round, L.seriesBo(n.round), () => fieldReady() && ready(...deps) && [n.a, n.b].map(x => (x[0] === 's' ? field(x[1] - 1) : W(L.nodeId(x[1], c)))));
+      });
     }
     if (C > 1) add('f', 4, L.seriesBo(4), () => ready('r3-0-0', 'r3-1-0') && [win(byId['r3-0-0']), win(byId['r3-1-0'])]);
     // A lone ready series waits a day to share it with the others, so a sweep elsewhere can push a series back:
@@ -2977,6 +2977,7 @@ const E = (() => {
     if (ln.playIn) {
       confList().forEach(c => {
         const sd = s.post.seeds[c];
+        if (ln.piKind === '7v8') { addSeries({ id: 'pi7-' + c, kind: 'pi7', conf: c, round: 0, hi: sd[6], lo: sd[7], bo: 1 }); return; }
         addSeries({ id: 'pi78-' + c, kind: 'pi78', conf: c, round: 0, hi: sd[6], lo: sd[7], bo: 1 });
         addSeries({ id: 'pi910-' + c, kind: 'pi910', conf: c, round: 0, hi: sd[8], lo: sd[9], bo: 1 });
       });
@@ -2998,43 +2999,26 @@ const E = (() => {
     confList().forEach(c => {
       const sd = s.post.seeds[c];
       s.post.po8 = s.post.po8 || {};
-      // the playoff field, seeds 1 to 4, 6 or 8 (with a play-in, 7 and 8 come from it)
-      if (ln.playIn) {
+      // the playoff field, seeds 1 to 2, 3, 4, 6, 7 or 8 (with a play-in, the 7 seed, and the 8 seed in a top 8, come from it)
+      if (ln.playIn && ln.piKind === '7v8') {
+        const a = info('pi7-' + c);
+        if (a && a.done && !s.post.po8[c]) s.post.po8[c] = sd.slice(0, 6).concat([a.winner]);
+      } else if (ln.playIn) {
         const a = info('pi78-' + c), b = info('pi910-' + c);
         if (a && b && a.done && b.done && !findSeries('pi8-' + c)) addSeries({ id: 'pi8-' + c, kind: 'pi8', conf: c, round: 0, hi: a.loser, lo: b.winner, bo: 1 });
         const p8 = info('pi8-' + c);
         if (p8 && p8.done && !s.post.po8[c]) s.post.po8[c] = sd.slice(0, 6).concat([a.winner, p8.winner]);
       } else if (!s.post.po8[c]) s.post.po8[c] = sd.slice(0, ln.spots);
       const f = s.post.po8[c];
-      if (f) {
-        if (ln.spots === 8 && !findSeries('r1-' + c + '-0')) {
-          L.R1_PAIRS.forEach(([x, y], slot) => addSeries({ id: 'r1-' + c + '-' + slot, kind: 'po', conf: c, round: 1, slot, hi: f[x - 1], lo: f[y - 1], bo: L.seriesBo(1) }));
-        }
-        if (ln.spots === 6 && !findSeries('r1-' + c + '-0')) {   // wild card: 4 vs 5 (plays the 1 seed next), 3 vs 6 (plays the 2 seed)
-          addSeries({ id: 'r1-' + c + '-0', kind: 'po', conf: c, round: 1, slot: 0, hi: f[3], lo: f[4], bo: L.seriesBo(1) });
-          addSeries({ id: 'r1-' + c + '-1', kind: 'po', conf: c, round: 1, slot: 1, hi: f[2], lo: f[5], bo: L.seriesBo(1) });
-        }
-        if (ln.spots === 4 && !findSeries('r2-' + c + '-0')) {   // 1 vs 4, 2 vs 3
-          addSeries({ id: 'r2-' + c + '-0', kind: 'po', conf: c, round: 2, slot: 0, hi: f[0], lo: f[3], bo: L.seriesBo(2) });
-          addSeries({ id: 'r2-' + c + '-1', kind: 'po', conf: c, round: 2, slot: 1, hi: f[1], lo: f[2], bo: L.seriesBo(2) });
-        }
-        if (ln.spots === 6) [0, 1].forEach(slot => {   // the 1 and 2 seeds meet the wild-card winners
-          const id = 'r2-' + c + '-' + slot, w = info('r1-' + c + '-' + slot);
-          if (!findSeries(id) && w && w.done) addSeries({ id, kind: 'po', conf: c, round: 2, slot, hi: f[slot], lo: w.winner, bo: L.seriesBo(2) });
-        });
-      }
-      (ln.spots === 8 ? [2, 3] : [3]).forEach(r => {
-        const n = r === 2 ? 2 : 1;
-        for (let slot = 0; slot < n; slot++) {
-          const id = 'r' + r + '-' + c + '-' + slot;
-          if (findSeries(id)) continue;
-          const f1 = info('r' + (r - 1) + '-' + c + '-' + (slot * 2)), f2 = info('r' + (r - 1) + '-' + c + '-' + (slot * 2 + 1));
-          if (f1 && f2 && f1.done && f2.done) {
-            let hi = f1.winner, lo = f2.winner;
-            if (seedOf(lo) < seedOf(hi)) [hi, lo] = [lo, hi];
-            addSeries({ id, kind: 'po', conf: c, round: r, slot, hi, lo, bo: L.seriesBo(r) });
-          }
-        }
+      // each series once both sides are known: a seed, or the winner of the series that feeds it. The better seed hosts.
+      if (f) L.poNodes().forEach(n => {
+        const id = L.nodeId(n.key, c);
+        if (findSeries(id)) return;
+        const side = x => { if (x[0] === 's') return f[x[1] - 1]; const w = info(L.nodeId(x[1], c)); return w && w.done ? w.winner : null; };
+        let hi = side(n.a), lo = side(n.b);
+        if (hi == null || lo == null) return;
+        if (seedOf(lo) < seedOf(hi)) [hi, lo] = [lo, hi];
+        addSeries({ id, kind: 'po', conf: c, round: n.round, slot: n.slot, hi, lo, bo: L.seriesBo(n.round) });
       });
     });
     if (two) {
@@ -3344,30 +3328,39 @@ const E = (() => {
   // Clinch marks and the playoff format, worded for this league's playoffs.
   const LINES0 = { spots: 8, playIn: true, direct: 6, post: 10, divSeed: false };
   const linesNow = () => L.lines() || LINES0;
+  const piRange = () => (linesNow().piKind === '7v8' ? '7–8' : '7–10');
   function markTexts() {
     const ln = linesNow();
     return {
       z: 'Clinched the #1 seed', y: 'Clinched the division', X: 'Clinched the playoffs (top ' + ln.direct + ')',
-      PI: 'Locked into the play-in (7–10)', PS: 'Clinched the postseason (top ' + ln.post + ')', E: 'Eliminated',
+      PI: 'Locked into the play-in (' + piRange() + ')', PS: 'Clinched the postseason (top ' + ln.post + ')', E: 'Eliminated',
     };
   }
   const MARK_TXT = new Proxy({}, { get: (_, k) => markTexts()[k] });
   const MARK_SHORT = () => {
     const ln = linesNow();
-    return { z: '#1 seed', y: 'Won division', X: 'Playoffs (top ' + ln.direct + ')', PI: 'Play-in (7–10)', PS: 'Postseason (top ' + ln.post + ')', E: 'Eliminated' };
+    return { z: '#1 seed', y: 'Won division', X: 'Playoffs (top ' + ln.direct + ')', PI: 'Play-in (' + piRange() + ')', PS: 'Postseason (top ' + ln.post + ')', E: 'Eliminated' };
   };
   const markKeys = () => { const ln = linesNow(); return ['z', ...(ln.divSeed ? ['y'] : []), 'X', ...(ln.playIn ? ['PI', 'PS'] : []), 'E']; };
   function playoffText() {
     const ln = L.lines();
     if (!ln) return 'This league has no playoffs.';
-    const two = L.confCount() > 1, per = two ? ' in each conference' : '';
-    const fin = two ? ' The conference champions meet in the Finals, best of 7.' : '';
+    const two = L.confCount() > 1, per = two ? ' in each conference' : '', K = ln.spots;
+    const len = r => { const b = L.seriesBo(r); return b === 1 ? 'a single game' : 'best of ' + b; };
+    const fin = two ? ' The conference champions meet in the Finals, ' + len(4) + '.' : '';
+    const last = two ? 'the conference final' : 'the Finals';
     const home = ' The higher seed hosts games 1, 2, 5 and 7 of a best of 7, games 1, 2 and 5 of a best of 5, and games 1 and 3 of a best of 3.';
-    if (ln.spots === 4) return 'The top 4' + per + ' make the playoffs: 1 plays 4 and 2 plays 3, best of 3, and the winners meet, best of 5.' + fin + home;
-    if (ln.spots === 6) return (ln.perDiv ? 'The top ' + ln.perDiv + ' in each division make the playoffs (6' + per + '). The division winners are seeds 1 and 2, the runners-up 3 and 4, and the 3rd places 5 and 6, each pair by record.' : 'The top 6' + per + ' make the playoffs.' + (ln.divSeed ? ' Division winners take the top seeds in order of record; the next best records take the rest.' : '')) +
-      ' Seeds 1 and 2 get a bye while 3 plays 6 and 4 plays 5, best of 3. Then 1 plays the 4–5 winner and 2 plays the 3–6 winner, best of 5, and those winners meet, best of 7.' + fin + home;
-    return (ln.playIn ? 'The top 10' + per + ' make the postseason. Seeds 1–6 go straight to the playoffs; 7–10 play a play-in (single games) for the last two spots.' : 'The top 8' + per + ' make the playoffs.') +
-      ' 1 plays 8, 4 plays 5, 3 plays 6 and 2 plays 7, and every round is best of 7.' + fin + home;
+    let t;
+    if (ln.piKind === '7-10') t = 'The top 10' + per + ' make the postseason. Seeds 1–6 go straight to the playoffs; 7–10 play a play-in (single games) for the last two spots.';
+    else if (ln.piKind === '7v8') t = 'The top 8' + per + ' make the postseason. Seeds 1–6 go straight to the playoffs; 7 plays 8 in a single game for the 7 seed.';
+    else t = 'The top ' + K + per + ' make the playoffs.';
+    if (K === 2) t += ' 1 plays 2 in ' + last + ', ' + len(3) + '.';
+    else if (K === 3) t += ' The 1 seed gets a bye while 2 plays 3, ' + len(2) + '; the winner plays 1 in ' + last + ', ' + len(3) + '.';
+    else if (K === 4) t += ' 1 plays 4 and 2 plays 3, ' + len(2) + ', and the winners meet in ' + last + ', ' + len(3) + '.';
+    else if (K === 6) t += ' Seeds 1 and 2 get a bye while 3 plays 6 and 4 plays 5, ' + len(1) + '. Then 1 plays the 4–5 winner and 2 plays the 3–6 winner, ' + len(2) + ', and the winners meet in ' + last + ', ' + len(3) + '.';
+    else if (K === 7) t += ' The 1 seed gets a bye while 2 plays 7, 3 plays 6 and 4 plays 5, ' + len(1) + '. Then 1 plays the 4–5 winner and the 2–7 and 3–6 winners meet, ' + len(2) + ', and the winners meet in ' + last + ', ' + len(3) + '.';
+    else t += ' 1 plays 8, 4 plays 5, 3 plays 6 and 2 plays 7, ' + len(1) + '; then the 1–8 and 4–5 winners meet, and the 3–6 and 2–7 winners, ' + len(2) + ', and the winners meet in ' + last + ', ' + len(3) + '.';
+    return t + fin + home;
   }
   function markChips(p, d) {
     const m = marksOf(d)[p];
@@ -3811,7 +3804,7 @@ const E = (() => {
     const team = x => '<div class="gteam"><div class="gname"><b>' + (x ? (x.seed ? seedChip(x.seed) : '') + esc(pname(x.p)) : 'TBD') + '</b><small>' + (x ? rec(D.rows, x.p) : '&nbsp;') + '</small></div><span class="sc up">–</span></div>';
     return '<article class="gcard" data-act="series" data-sid="' + id + '" data-n="' + D.season.n + '" tabindex="0" role="button" aria-label="Preview ' + esc(idTitle(id)) + '">' +
       '<div class="gtop"><span class="gst">Upcoming</span><span class="gmeta">' + esc(idTitle(id)) + '</span></div>' +
-      '<div class="gbody">' + team(away) + team(home) + '<div class="gfoot">' + (bo > 1 ? 'Game ' + no + (no > L.winsNeeded(bo) ? ' · If necessary' : '') : id.startsWith('pi78') ? '7 vs 8 · winner is the 7 seed' : id.startsWith('pi910') ? '9 vs 10 · loser is eliminated' : id.startsWith('pi8') ? 'For the 8 seed' : 'Single game') + '</div></div></article>';
+      '<div class="gbody">' + team(away) + team(home) + '<div class="gfoot">' + (bo > 1 ? 'Game ' + no + (no > L.winsNeeded(bo) ? ' · If necessary' : '') : id.startsWith('pi7-') ? '7 vs 8 · winner is the 7 seed, loser is out' : id.startsWith('pi78') ? '7 vs 8 · winner is the 7 seed' : id.startsWith('pi910') ? '9 vs 10 · loser is eliminated' : id.startsWith('pi8') ? 'For the 8 seed' : 'Single game') + '</div></div></article>';
   }
   function tpPlanSafe() { try { return planOf(); } catch (e) { return null; } }
   function viewGames() {
@@ -3950,7 +3943,7 @@ const E = (() => {
       const sd = post.seeds && post.seeds[c], seeded = !!(sd && sd.length);
       const place = kk => (seeded ? (sd[kk - 1] != null ? sd[kk - 1] : null) : lockedSeed(c, kk));
       if (ln.playIn && !raw && k >= 7) {
-        if (seeded) { const w = win((k === 7 ? 'pi78-' : 'pi8-') + c); if (w) return { p: w.p, seed: k }; }
+        if (seeded) { const w = win((ln.piKind === '7v8' ? 'pi7-' : k === 7 ? 'pi78-' : 'pi8-') + c); if (w) return { p: w.p, seed: k }; }
         return null;
       }
       const p = place(k);
@@ -3960,18 +3953,12 @@ const E = (() => {
     if ((m = /^pi78-(\d)$/.exec(id))) return [seed(+m[1], 7, true), seed(+m[1], 8, true)];
     if ((m = /^pi910-(\d)$/.exec(id))) return [seed(+m[1], 9, true), seed(+m[1], 10, true)];
     if ((m = /^pi8-(\d)$/.exec(id))) return [lose('pi78-' + m[1]), win('pi910-' + m[1])];
-    if ((m = /^r1-(\d)-(\d)$/.exec(id))) {
-      const c = +m[1], k = +m[2];
-      if (ln.spots === 8) { const [a, b] = L.R1_PAIRS[k]; return [seed(c, a), seed(c, b)]; }
-      return k === 0 ? [seed(c, 4), seed(c, 5)] : [seed(c, 3), seed(c, 6)];
+    if ((m = /^pi7-(\d)$/.exec(id))) return [seed(+m[1], 7, true), seed(+m[1], 8, true)];
+    if ((m = /^r(\d)-(\d)-(\d)$/.exec(id))) {
+      const c = +m[2], n = L.poNodes().find(x => x.key === 'r' + m[1] + '-' + m[3]);
+      if (!n) return [null, null];
+      return [n.a, n.b].map(x => (x[0] === 's' ? seed(c, x[1]) : win(L.nodeId(x[1], c))));
     }
-    if ((m = /^r2-(\d)-(\d)$/.exec(id))) {
-      const c = +m[1], k = +m[2];
-      if (ln.spots === 8) return [win('r1-' + c + '-' + (k * 2)), win('r1-' + c + '-' + (k * 2 + 1))];
-      if (ln.spots === 6) return [seed(c, k + 1), win('r1-' + c + '-' + k)];
-      return k === 0 ? [seed(c, 1), seed(c, 4)] : [seed(c, 2), seed(c, 3)];
-    }
-    if ((m = /^r3-(\d)-0$/.exec(id))) return [win('r2-' + m[1] + '-0'), win('r2-' + m[1] + '-1')];
     if (id === 'f') return [win('r3-0-0'), win('r3-1-0')];
     return [null, null];
   }
@@ -3998,19 +3985,24 @@ const E = (() => {
     let playIn = '', confs = '', finals = '';
     if (ln.playIn) {
       playIn += '<div class="panel"><h3 class="h3" style="margin-bottom:10px">Play-In</h3><div class="pigrid">' + confList().map(c =>
-        '<div class="picol"><h4>' + (two ? confName(c) : esc(S.cfg.leagueName)) + '</h4>' + box('pi78-' + c) + '<small class="bcap">7 vs 8 · winner is the 7 seed</small>' + box('pi910-' + c) + '<small class="bcap">9 vs 10 · loser is eliminated</small>' + box('pi8-' + c) + '<small class="bcap">For the 8 seed</small></div>').join('') + '</div></div>';
+        '<div class="picol"><h4>' + (two ? confName(c) : esc(S.cfg.leagueName)) + '</h4>' + (ln.piKind === '7v8' ? box('pi7-' + c) + '<small class="bcap">7 vs 8 · winner is the 7 seed, loser is eliminated</small></div>' : box('pi78-' + c) + '<small class="bcap">7 vs 8 · winner is the 7 seed</small>' + box('pi910-' + c) + '<small class="bcap">9 vs 10 · loser is eliminated</small>' + box('pi8-' + c) + '<small class="bcap">For the 8 seed</small></div>')).join('') + '</div></div>';
     }
     const champ = D.season.champion;
     const champLine = champ != null ? '<div class="champ">🏆 ' + esc(pname(champ)) + ' · Season ' + D.season.n + ' champion</div>' : '';
-    // conference brackets: 8 = first round, quarterfinals, semifinals; 6 = wild card, quarterfinals, semifinals; 4 = quarterfinals, semifinals
+    // conference brackets: a column for each round (8 and 7: three rounds, 6: wild card and two more, 4 and 3: two, 2: one)
+    const nodes = L.poNodes(), rounds = [...new Set(nodes.map(n => n.round))];
     confList().forEach(c => {
-      const pair = (a, b) => '<div class="bpair">' + box(a) + box(b) + '</div>';
-      const r1 = ln.spots === 8
-        ? '<div class="bround"><h4>' + roundName(1) + '</h4><div class="bcol">' + pair('r1-' + c + '-0', 'r1-' + c + '-1') + pair('r1-' + c + '-2', 'r1-' + c + '-3') + '</div></div>'
-        : ln.spots === 6 ? '<div class="bround"><h4>' + roundName(1) + '</h4><div class="bcol">' + pair('r1-' + c + '-0', 'r1-' + c + '-1') + '</div></div>' : '';
-      confs += '<div class="panel"><h3 class="h3" style="margin-bottom:10px">' + (two ? confName(c) + ' Conference' : esc(S.cfg.leagueName)) + '</h3><div class="bscroll"><div class="brk">' + r1 +
-        '<div class="bround r2"><h4>' + roundName(2) + '</h4><div class="bcol">' + pair('r2-' + c + '-0', 'r2-' + c + '-1') + '</div></div>' +
-        '<div class="bround r3"><h4>' + roundName(3) + '</h4><div class="bcol"><div class="bone">' + box('r3-' + c + '-0') + '</div></div></div>' +
+      const pair = (a, b) => '<div class="bpair">' + box(a) + box(b) + '</div>', one = id => '<div class="bone">' + box(id) + '</div>';
+      const cols = rounds.map((r, i) => {
+        const ids = nodes.filter(n => n.round === r).map(n => L.nodeId(n.key, c)), lastCol = i === rounds.length - 1;
+        let body = '';
+        if (lastCol || ids.length === 1) body = ids.map(one).join('');
+        else if (ids.length === 3) body = one(ids[0]) + pair(ids[1], ids[2]);   // top 7: the 4–5 winner meets the 1 seed
+        else for (let k = 0; k < ids.length; k += 2) body += pair(ids[k], ids[k + 1]);
+        return '<div class="bround' + (lastCol && i ? ' r3' : i ? ' r2' : lastCol ? ' r3 rfirst' : '') + '"><h4>' + roundName(r) + '</h4><div class="bcol">' + body + '</div></div>';
+      });
+      const grid = rounds.length === 3 ? '' : ' style="grid-template-columns:repeat(' + rounds.length + ',minmax(220px,1fr));min-width:' + (rounds.length * 248 - 28) + 'px"';
+      confs += '<div class="panel"><h3 class="h3" style="margin-bottom:10px">' + (two ? confName(c) + ' Conference' : esc(S.cfg.leagueName)) + '</h3><div class="bscroll"><div class="brk"' + grid + '>' + cols.join('') +
         '</div></div>' + (two ? '' : champLine) + '</div>';
     });
     const f = two ? S0('f') : S0('r3-0-0');
@@ -4670,6 +4662,7 @@ const E = (() => {
     let a = 0, b = 0, down = 0;
     inf.games.filter(q => q.st.final).sort((u, v) => u.day - v.day).forEach(q => { const w = q.st.a > q.st.h ? q.a : q.h; if (w === inf.winner) a++; else b++; if (b - a > down) down = b - a; });
     const W = '<b>' + esc(pname(inf.winner)) + '</b>', Lo = '<b>' + esc(pname(inf.loser)) + '</b>', id = String(x.id);
+    if (/^pi7-/.test(id)) return ['✔️ ' + W + ' clinched the 7 seed', '❌ ' + Lo + ' was eliminated'];
     if (/^pi78/.test(id)) return ['✔️ ' + W + ' clinched the 7 seed', '➡️ ' + Lo + ' plays for the 8 seed'];
     if (/^pi910/.test(id)) return ['✔️ ' + W + ' plays for the 8 seed', '❌ ' + Lo + ' was eliminated'];
     if (/^pi8/.test(id)) return ['✔️ ' + W + ' clinched the 8 seed', '❌ ' + Lo + ' was eliminated'];
@@ -4865,22 +4858,25 @@ const E = (() => {
 
   /* ---------- League setup: players, conferences and divisions, games, playoffs ---------- */
   const SETUP_SIZES = [5, 10, 15, 20, 24, 30];
-  const SETUP_SPLITS = { 5: [[0, 0]], 10: [[2, 0], [0, 0]], 15: [[0, 3]], 20: [[2, 0], [2, 2]], 24: [[2, 3]], 30: [[2, 3]] };
+  const SETUP_SPLITS = { 5: [[0, 0]], 10: [[0, 0]], 15: [[0, 3]], 20: [[2, 0], [2, 2]], 24: [[2, 0]], 30: [[2, 3]] };
   // games: how many times you play each division rival / the rest of your conference / the other conference.
   // The even ones (every pair meets an even number of times) split home and away evenly. Listed shortest season first.
   const SETUP_FORMATS = {
-    '5:0x0': [{ same: 2 }, { same: 3 }, { same: 5 }],
-    '10:2x0': [{ same: 2, other: 2 }, { same: 3, other: 2 }, { same: 5, other: 2 }],
-    '10:0x0': [{ same: 2 }, { same: 4 }],
-    '15:0x3': [{ div: 4, same: 2 }, { div: 5, same: 3 }],
-    '20:2x0': [{ same: 2, other: 2 }, { same: 4, other: 2 }, { same: 6, other: 2 }],
+    '5:0x0': [{ same: 1 }, { same: 2 }, { same: 5 }],   // 4, 8, 20
+    '10:0x0': [{ same: 1 }, { same: 2 }, { same: 5 }],   // 9, 18, 45
+    '15:0x3': [{ div: 2, same: 1 }, { div: 3, same: 2 }, { div: 6, same: 4 }],   // 18, 32, 64
+    '20:2x0': [{ same: 2, other: 1 }, { same: 4, other: 2 }, { same: 6, other: 2 }, { same: 6, other: 3 }],   // 28, 56, 74, 84
     '20:2x2': [{ div: 5, same: 4, other: 2 }, { div: 7, same: 4, other: 2 }, { div: 5, same: 4, other: 4 }, { div: 8, same: 6, other: 2 }],   // 2 divisions of 5 in each conference
-    '24:2x3': [{ div: 4, same: 2, other: 2 }, { div: 6, same: 2, other: 2 }, { div: 6, same: 4, other: 2 }],
-    '30:2x3': [{ div: 4, same: 2, other: 2 }, { div: 5, same: 3, other: 2 }],
+    '24:2x0': [{ same: 1, other: 0 }, { same: 2, other: 1 }, { same: 4, other: 2 }],   // 11, 34, 68
+    '30:2x3': [{ div: 3, same: 2, other: 1 }, { div: 4, same: 2, other: 2 }, { div: 4, same: 3, other: 2 }, { div: 5, same: 3, other: 2 }],   // 47, 66, 76, 80
   };
   // the season length picked when you choose a size and layout
-  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 36, '10:2x0': 30, '15:0x3': 50, '20:2x0': 56, '20:2x2': 68, '24:2x3': 52, '30:2x3': 80 };
-  const SETUP_PLAYOFFS = { 5: [4], 10: [4, 6, 8], 12: [6, 8], 15: [6, 8] };   // by players per conference
+  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 18, '15:0x3': 32, '20:2x0': 56, '20:2x2': 68, '24:2x0': 34, '30:2x3': 80 };
+  // playoff sizes by players per conference, and the one a new size starts on
+  const SETUP_PLAYOFFS = { 5: [2, 3], 10: [4, 6], 12: [7], 15: [8] };
+  const SETUP_PO_DEFAULT = { 5: { spots: 3, playIn: false }, 10: { spots: 6, playIn: false }, 12: { spots: 7, playIn: true }, 15: { spots: 8, playIn: true } };
+  // a play-in: 7-10 for a top 8 of 15, 7 v 8 for a top 7 of 12
+  const piOK = (cs, spots) => (cs === 15 && spots === 8) || (cs === 12 && spots === 7);
   function shapeGames(sh) {
     const C = Math.max(1, sh.c), conf = sh.n / C, div = sh.d ? conf / sh.d : 0, f = sh.format;
     return (sh.d ? (div - 1) * f.div + (conf - div) * f.same : (conf - 1) * f.same) + (C > 1 ? (sh.n - conf) * f.other : 0);
@@ -4893,7 +4889,7 @@ const E = (() => {
     return confs + (confs === 1 ? ' conference' : ' conferences') + (divs ? ', ' + divs + ' divisions' : '');
   }
 
-  const playoffShort = po => (po && po.spots ? (po.perDiv ? 'Top ' + po.perDiv + ' per division' : 'Top ' + po.spots + (po.playIn ? ' + play-in' : '')) : 'No playoffs');
+  const playoffShort = po => (po && po.spots ? 'Top ' + po.spots + (po.playIn ? ' + play-in' : '') : 'No playoffs');
   function shapeSummary(sh) {
     sh = L.normShape(sh);
     return sh.n + ' players · ' + splitTxt(sh.n, sh.c, sh.d) + ' · ' + shapeGames(sh) + ' games · ' + playoffShort(sh.playoffs);
@@ -4905,11 +4901,9 @@ const E = (() => {
     const fl = SETUP_FORMATS[formatKey(dr)];
     if (!(dr.fi >= 0 && dr.fi < fl.length)) { const want = SETUP_DEFAULT_GAMES[formatKey(dr)]; dr.fi = Math.max(0, fl.findIndex(fm => shapeGames(L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: fm })) === want)); }
     const cs = dr.n / Math.max(1, dr.c), pl = SETUP_PLAYOFFS[cs] || [4];
-    if (dr.poNew) { delete dr.poNew; if (formatKey(dr) === '20:2x2') { dr.spots = 6; dr.perDiv = 3; } }   // 20 players with divisions start on top 3 per division
-    if (dr.perDiv && !(dr.d === 2 && cs === 10)) dr.perDiv = 0;   // top 3 per division: 2 divisions of 5 in a conference
-    if (dr.perDiv) dr.spots = 6;
-    if (!pl.includes(dr.spots)) dr.spots = pl[0];
-    if (!(cs === 15 && dr.spots === 8)) dr.playIn = false;
+    if (dr.poNew) { delete dr.poNew; Object.assign(dr, SETUP_PO_DEFAULT[cs] || {}); }   // a new size starts on its usual playoffs
+    if (!pl.includes(dr.spots)) dr.spots = pl[pl.length - 1];
+    if (!piOK(cs, dr.spots)) dr.playIn = false;
     return dr;
   }
   // the form's choices, starting from the league's setup
@@ -4918,11 +4912,11 @@ const E = (() => {
       const sh = L.normShape(S.cfg.shape || S.season.shape);
       const fl = SETUP_FORMATS[formatKey(sh)] || [];
       const fi = fl.findIndex(f => (f.div || 0) === sh.format.div && (f.same || 1) === sh.format.same && (f.other || 0) === sh.format.other);
-      S.lsDraft = { n: sh.n, c: sh.c, d: sh.d, fi, spots: sh.playoffs.spots, playIn: sh.playoffs.playIn, perDiv: sh.playoffs.perDiv || 0 };   // a length no longer offered: the default
+      S.lsDraft = { n: sh.n, c: sh.c, d: sh.d, fi, spots: sh.playoffs.spots, playIn: sh.playoffs.playIn };   // a length no longer offered: the default
     }
     return normDraft(S.lsDraft);
   }
-  const draftShape = dr => L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: SETUP_FORMATS[formatKey(dr)][dr.fi], playoffs: { spots: dr.spots, playIn: dr.playIn, perDiv: dr.perDiv || 0, bo: L.normShape(S.cfg.shape || S.season.shape).playoffs.bo } });
+  const draftShape = dr => L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: SETUP_FORMATS[formatKey(dr)][dr.fi], playoffs: { spots: dr.spots, playIn: dr.playIn, bo: L.normShape(S.cfg.shape || S.season.shape).playoffs.bo } });
   const canReshape = () => S.season.phase === 'reg' && !Object.values(S.days).some(d => Object.keys(d.games || {}).length);
   // series length for each playoff round: changes take effect for rounds that haven't started
   function seriesPanel() {
@@ -4948,9 +4942,9 @@ const E = (() => {
         '<div class="field"><label for="lsSplit">Layout</label><select id="lsSplit">' + SETUP_SPLITS[dr.n].map(([c, d]) => opt(c + 'x' + d, splitTxt(dr.n, c, d), c === dr.c && d === dr.d)).join('') + '</select></div>' +
       '</div><div class="frow">' +
         '<div class="field"><label for="lsFmt">Games</label><select id="lsFmt">' + SETUP_FORMATS[formatKey(dr)].map((f, i) => opt(i, shapeGames(L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: f })) + ' games · ' + fmtTxt(f, dr), i === dr.fi)).join('') + '</select></div>' +
-        '<div class="field"><label for="lsPo">Playoffs</label><select id="lsPo">' + (SETUP_PLAYOFFS[cs] || [4]).map(k => opt(k, 'Top ' + k, k === dr.spots && !dr.perDiv)).join('') + (dr.d === 2 && cs === 10 ? opt('d3', 'Top 3 in each division', !!dr.perDiv) : '') + '</select></div>' +
+        '<div class="field"><label for="lsPo">Playoffs</label><select id="lsPo">' + (SETUP_PLAYOFFS[cs] || [4]).map(k => opt(k, 'Top ' + k, k === dr.spots)).join('') + '</select></div>' +
       '</div>' +
-      (cs === 15 && dr.spots === 8 ? '<label class="lscheck"><input type="checkbox" id="lsPi"' + (dr.playIn ? ' checked' : '') + '> Play-in for seeds 7 to 10</label>' : '') +
+      (piOK(cs, dr.spots) ? '<label class="lscheck"><input type="checkbox" id="lsPi"' + (dr.playIn ? ' checked' : '') + '> ' + (cs === 12 ? 'Play-in: 7 plays 8 for the 7 seed' : 'Play-in for seeds 7 to 10') + '</label>' : '') +
       '<div><button type="submit" class="btn primary">' + (now ? 'Save and make a new schedule' : 'Save for next season') + '</button></div>' +
       '<div class="note">' + (now ? 'No games have been logged this season, so saving rebuilds this season with the new setup and a new schedule.' : 'This season keeps its setup. The new setup starts with the next season.') + '</div>' +
       '</form></div>';
@@ -7423,7 +7417,7 @@ const E = (() => {
       if (e.target.id === 'lsN') { dr.n = +v; dr.fi = -1; dr.poNew = true; }   // a new size or layout starts on its default season length
       if (e.target.id === 'lsSplit') { const [c, d] = v.split('x').map(Number); dr.c = c; dr.d = d; dr.fi = -1; dr.poNew = true; }
       if (e.target.id === 'lsFmt') dr.fi = +v;
-      if (e.target.id === 'lsPo') { if (v === 'd3') { dr.spots = 6; dr.perDiv = 3; } else { dr.spots = +v; dr.perDiv = 0; } }
+      if (e.target.id === 'lsPo') dr.spots = +v;
       if (e.target.id === 'lsPi') dr.playIn = e.target.checked;
       normDraft(dr); render();
       return;
