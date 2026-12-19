@@ -1860,7 +1860,7 @@ const L = (() => {
   // the rounds this league's playoffs have (one conference: its final is the Finals)
   const poRounds = () => { const out = [...new Set(poNodes().map(n => n.round))]; if (out.length && confCount() > 1) out.push(4); return out; };
   /* Default series lengths: best of 7 everywhere, unless the most postseason games one player could play (play-in included)
-     would reach half their regular season. Then the longest series come down by 2, the earliest round first, so the lengths
+     would reach half their regular season, or the wins it takes to win the title would be more than a third of it. Then the longest series come down by 2, the earliest round first, so the lengths
      stay as even as they can, the early rounds shorter, down to single games if need be. A round chosen in Settings overrides it. */
   let BO_MEMO = null;
   function defaultBo() {
@@ -1868,9 +1868,11 @@ const L = (() => {
     const rs = poRounds(), ln = lines(), bo = {};
     rs.forEach(r => { bo[r] = 7; });
     if (ln) {
-      const extra = ln.playIn ? (ln.piKind === '7-10' ? 2 : 1) : 0, limit = Math.ceil(gamesPerPlayer() / 2) - 1;
+      // play-in: up to 2 games (and 2 wins) for a top 8, 1 for a top 7
+      const extra = ln.playIn ? (ln.piKind === '7-10' ? 2 : 1) : 0, G = gamesPerPlayer(), limit = Math.ceil(G / 2) - 1, winCap = Math.floor(G / 3);
       for (let guard = 0; guard < 50; guard++) {
-        if (extra + rs.reduce((t, r) => t + bo[r], 0) <= limit) break;
+        const games = extra + rs.reduce((t, r) => t + bo[r], 0), wins = extra + rs.reduce((t, r) => t + winsNeeded(bo[r]), 0);
+        if (games <= limit && wins <= winCap) break;
         const top = Math.max(...rs.map(r => bo[r]));
         if (top <= 1) break;
         bo[rs.find(r => bo[r] === top)] -= 2;
@@ -4866,11 +4868,9 @@ const E = (() => {
     '10:0x0': [{ same: 1 }, { same: 2 }, { same: 5 }],   // 9, 18, 45
     '15:0x3': [{ div: 2, same: 1 }, { div: 3, same: 2 }, { div: 6, same: 4 }],   // 18, 32, 64
     '20:2x0': [{ same: 2, other: 1 }, { same: 4, other: 2 }, { same: 6, other: 2 }],   // 28, 56, 74
-    '24:2x0': [{ same: 1, other: 0 }, { same: 2, other: 1 }, { same: 4, other: 2 }],   // 11, 34, 68
-    '30:2x3': [{ div: 3, same: 2, other: 1 }, { div: 4, same: 2, other: 2 }, { div: 4, same: 3, other: 2 }, { div: 5, same: 3, other: 2 }],   // 47, 66, 76, 80
+    '24:2x0': [{ same: 2, other: 1 }, { same: 4, other: 2 }],   // 34, 68
+    '30:2x3': [{ div: 3, same: 2, other: 1 }, { div: 5, same: 3, other: 2 }],   // 47, 80
   };
-  // the season length picked when you choose a size and layout
-  const SETUP_DEFAULT_GAMES = { '5:0x0': 20, '10:0x0': 18, '15:0x3': 32, '20:2x0': 56, '24:2x0': 34, '30:2x3': 80 };
   // playoff sizes by players per conference, and the one a new size starts on
   const SETUP_PLAYOFFS = { 5: [2, 3], 10: [4, 6], 12: [7], 15: [8] };
   const SETUP_PO_DEFAULT = { 5: { spots: 3, playIn: false }, 10: { spots: 6, playIn: false }, 12: { spots: 7, playIn: true }, 15: { spots: 8, playIn: true } };
@@ -4898,7 +4898,7 @@ const E = (() => {
     const splits = SETUP_SPLITS[dr.n] || SETUP_SPLITS[30];
     if (!splits.some(([c, d]) => c === dr.c && d === dr.d)) [dr.c, dr.d] = splits[0];
     const fl = SETUP_FORMATS[formatKey(dr)];
-    if (!(dr.fi >= 0 && dr.fi < fl.length)) { const want = SETUP_DEFAULT_GAMES[formatKey(dr)]; dr.fi = Math.max(0, fl.findIndex(fm => shapeGames(L.normShape({ n: dr.n, c: dr.c, d: dr.d, format: fm })) === want)); }
+    if (!(dr.fi >= 0 && dr.fi < fl.length)) dr.fi = fl.length - 1;   // a new size starts on its longest season
     const cs = dr.n / Math.max(1, dr.c), pl = SETUP_PLAYOFFS[cs] || [4];
     if (dr.poNew) { delete dr.poNew; Object.assign(dr, SETUP_PO_DEFAULT[cs] || {}); }   // a new size starts on its usual playoffs
     if (!pl.includes(dr.spots)) dr.spots = pl[pl.length - 1];
