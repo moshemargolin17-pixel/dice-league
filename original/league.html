@@ -2458,7 +2458,9 @@ const E = (() => {
   function baseOrder(g, n, sd) {
     const tm = teamOf(g, sd), out = Array(24).fill(0);
     if (!tm || !tm.members) return out;
-    const m = tm.members, d = Math.abs(m[0].lvl - m[1].lvl), fav = d && m[1].lvl < m[0].lvl ? 1 : 0, k = SPLIT(d);
+    const m = tm.members, d = Math.abs(m[0].lvl - m[1].lvl), fav = d && m[1].lvl < m[0].lvl ? 1 : 0;
+    // a hidden 7-sided roll before the game: 1-2 gives the worse shooter 2 more rolls, 6-7 the better one; 3-5 keeps the shares
+    const pre = d ? d7(n + '|' + g.id + '|' + sd + '|pregame') : 4, k = SPLIT(d) + (pre <= 2 ? -2 : pre >= 6 ? 2 : 0);
     for (let i = 0; i < 24; i++) out[i] = i < k ? fav : 1 - fav;
     const rand = L.rng(L.hashStr(n + '|' + g.id + '|' + sd + '|order'));
     for (let i = 23; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
@@ -3588,7 +3590,7 @@ const E = (() => {
         (D.ru.lead ? 'Calls must be made 3 or more rolls ahead. Before roll 1, any roll can be called; in overtime, the next roll can. Overtime uses leftover calls only.' : 'A call can be made any time, for the next roll or any roll after it. Overtime uses leftover calls only.'),
         '<b>Automatic</b> (the default) makes the calls for you; switch a game to <b>Manual</b> to make them yourself. When a call comes up, the game screen says which die to re-roll: offense first, then defense. Enter the numbers that count.']) +
       (is2() ? sec('2 vs 2', [
-        'Each team’s 24 rolls are split between its two players: 12 and 12 with the same offense, 14 and 10 when one is 1 or 2 stars better, 16 and 8 when 3 or 4 stars better. A hidden roll before the game decides which rolls are whose.',
+        'Each team’s 24 rolls are split between its two players: 12 and 12 with the same offense, 14 and 10 when one is 1 or 2 stars better, 16 and 8 when 3 or 4 stars better. When one is better, a hidden 7-sided roll before the game can move 2 rolls: 1 or 2 gives the worse shooter 2 more (14 and 10 becomes 12 and 12, 16 and 8 becomes 14 and 10), 6 or 7 gives the better shooter 2 more (16 and 8, or 18 and 6), and 3 to 5 keeps the usual split. Another hidden roll decides which rolls are whose.',
         'Overtime (3 rolls a period): with the same offense or 1 or 2 stars between them, a hidden roll gives each roll to either player. When one is 3 or 4 stars better, he gets 2 or 3 of the 3 rolls (even chances), in a hidden order.',
         'Offense is each player’s own. Team defense is the two defense skills averaged. Each player’s offense against the other team’s defense gives calls like 1 vs 1; home calls are shared.',
         'A call only counts on a roll its player shoots. If the other player gets the roll, the call comes back, so a player always gets to use his calls.',
