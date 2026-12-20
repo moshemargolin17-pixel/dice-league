@@ -2334,7 +2334,7 @@ const E = (() => {
       day: { cur: 1, active: false, startedAt: null, lastFinalAt: null },
       shifts: [],
       post: { seeds: {}, series: [], games: [] }, champion: null, createdAt: Date.now(),
-      rules: is2() ? Object.assign(clone(E.RULES_V7), { two: 1 }) : clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
+      rules: is2() ? Object.assign(clone(E.RULES_V7), { two: 2 }) : clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
     };
   }
 
@@ -2449,23 +2449,56 @@ const E = (() => {
     if (fav == null) { const x = d7(key + '|even'); return x <= 3 ? 0 : x <= 6 ? 1 : d7(key + '|even2') & 1; }   // even
     return d7(key) <= num ? fav : 1 - fav;
   }
+  /* Set shares (seasons from this rule on): each team's 24 regulation rolls are split between its two players, 12 and 12 with the
+     same offense, 14 and 10 when one is 1 or 2 stars better, 16 and 8 when 3 or 4 better, in an order a hidden roll sets before the game.
+     No hot hand and no crunch-time preference. Overtime: see take() below. */
+  const SPLIT = d => (d >= 3 ? 16 : d >= 1 ? 14 : 12);
+  const newSplit = (g, ru) => !!(ru && ru.two >= 2 && (ru.twoFrom == null || (g.day || 0) >= ru.twoFrom));
+  const teamOf = (g, sd) => S.cfg.players[sd === 'a' ? g.pa : g.ph];
+  function baseOrder(g, n, sd) {
+    const tm = teamOf(g, sd), out = Array(24).fill(0);
+    if (!tm || !tm.members) return out;
+    const m = tm.members, d = Math.abs(m[0].lvl - m[1].lvl), fav = d && m[1].lvl < m[0].lvl ? 1 : 0, k = SPLIT(d);
+    for (let i = 0; i < 24; i++) out[i] = i < k ? fav : 1 - fav;
+    const rand = L.rng(L.hashStr(n + '|' + g.id + '|' + sd + '|order'));
+    for (let i = 23; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  }
+  /* who shoots roll i under set shares: the hidden order in regulation. Overtime (3 rolls a period): with the same offense or
+     1 or 2 stars between them, each roll goes to either at random; 3 or 4 stars better, the better player gets 2 or 3 of the
+     period's 3 rolls (even chances), in a random order. */
+  const coin = key => (L.hashStr(key) >>> 7) & 1;
+  function take(g, n, ru, i, sd, pp, slots) {
+    const tm = teamOf(g, sd);
+    if (!tm || !tm.members) return 0;
+    if (i < 24) return slots[i];
+    const m = tm.members, d = Math.abs(m[0].lvl - m[1].lvl), key = n + '|' + g.id + '|' + sd + '|ot';
+    if (d < 3) return coin(key + '|' + i);
+    const fav = m[0].lvl < m[1].lvl ? 0 : 1, per = Math.floor((i - 24) / 3);
+    if (coin(key + '|sweep|' + per)) return fav;   // all 3
+    return (i - 24) % 3 === L.hashStr(key + '|one|' + per) % 3 ? 1 - fav : fav;   // 2 and 1
+  }
   // every roll's shooter for both sides, worked out in order (points so far matter); kept until the rolls or teams change
   const SHOOT = new WeakMap();
   function shootersOf(g, n, ru) {
-    const rolls = g.rolls || [], ck = n + '|' + g.id + '|' + JSON.stringify([S.cfg.players[g.pa], S.cfg.players[g.ph]].map(t => t && t.members)) + '|' + (ru && ru.qMin) + '|' + JSON.stringify(rolls);
+    const rolls = g.rolls || [], ck = n + '|' + g.id + '|' + JSON.stringify([S.cfg.players[g.pa], S.cfg.players[g.ph]].map(t => t && t.members)) + '|' + (ru && ru.qMin) + '|' + (ru && ru.two) + '|' + (ru && ru.twoFrom) + '|' + JSON.stringify(rolls);
     const hit = SHOOT.get(rolls); if (hit && hit.ck === ck) return hit;
     const z = () => ({ g: [0, 0], q: [0, 0] }), pts = { a: z(), h: z() }, list = [];
+    const nw = newSplit(g, ru), slots = nw ? { a: baseOrder(g, n, 'a'), h: baseOrder(g, n, 'h') } : null;
+    const who = (i, sd) => (nw ? take(g, n, ru, i, sd, pts[sd], slots[sd]) : pick(g, n, ru, i, sd, pts[sd]));
     rolls.forEach((r, i) => {
       if (i < 24 && i % 6 === 0) { pts.a.q = [0, 0]; pts.h.q = [0, 0]; }   // a new quarter
-      const x = { a: pick(g, n, ru, i, 'a', pts.a), h: pick(g, n, ru, i, 'h', pts.h) }; list.push(x);
+      const x = { a: who(i, 'a'), h: who(i, 'h') }; list.push(x);
       [['a', r[0]], ['h', r[1]]].forEach(([sd, v]) => { pts[sd].g[x[sd]] += v; pts[sd].q[x[sd]] += v; });
     });
     if (rolls.length < 24 && rolls.length % 6 === 0) { pts.a.q = [0, 0]; pts.h.q = [0, 0]; }
-    const out = { ck, list, pts }; SHOOT.set(rolls, out); return out;
+    const out = { ck, list, pts, slots }; SHOOT.set(rolls, out); return out;
   }
   function shooterOf(g, n, ru, i, sd) {
     const sh = shootersOf(g, n, ru);
-    return i < sh.list.length ? sh.list[i][sd] : pick(g, n, ru, i, sd, sh.pts[sd]);   // a roll still to come: points as they stand
+    if (i < sh.list.length) return sh.list[i][sd];
+    if (sh.slots) { const sl = sh.slots[sd].slice(); return i === sh.list.length || i >= 24 ? take(g, n, ru, i, sd, sh.pts[sd], sl) : sl[i]; }   // a roll still to come
+    return pick(g, n, ru, i, sd, sh.pts[sd]);   // a roll still to come: points as they stand
   }
   // points each member scored in a game: { a: [captain, teammate], h: [...] }
   function mateSplit(g, n, ru) { const b = mateBox(g, n, ru); return { a: b.a.map(x => x.pts), h: b.h.map(x => x.pts) }; }
@@ -2528,7 +2561,7 @@ const E = (() => {
       targets.forEach(r => {
         if (len < 24 && r > 23) return;
         const lf = left2(g, al, all, side, len), q = Math.min(3, Math.floor(r / 6));
-        const shooter = sd => shooterOf(g, n, ru, r, sd), share = (t2, k) => { const mm = t2.members, d = Math.abs(mm[0].lvl - mm[1].lvl); if (!d) return 0.5; const b = betterNums(d, false) / 7; return (mm[0].lvl < mm[1].lvl) === (k === 0) ? b : 1 - b; };
+        const shooter = sd => shooterOf(g, n, ru, r, sd), share = (t2, k) => { const mm = t2.members, d = Math.abs(mm[0].lvl - mm[1].lvl); if (!d) return 0.5; const b = newSplit(g, ru) ? SPLIT(d) / 24 : betterNums(d, false) / 7; return (mm[0].lvl < mm[1].lvl) === (k === 0) ? b : 1 - b; };
         const slotsFor = (t2, k) => Math.max(1, (24 - r + E.CALL_SLACK) * share(t2, k));   // his shots still to come, about, plus slack: no rush late
         const heat = rh => { const mean = rh.q.reduce((x, y) => x + y, 0) / 4; let W = rh.q[q] / mean; if (diff <= -6) W *= rh.tr; else if (diff >= 6) W *= rh.ld; if (r >= 18 && Math.abs(diff) <= 6) W *= 1.25; return W; };
         const want = [];   // [type, kind, pool, player, weight]
@@ -3555,9 +3588,8 @@ const E = (() => {
         (D.ru.lead ? 'Calls must be made 3 or more rolls ahead. Before roll 1, any roll can be called; in overtime, the next roll can. Overtime uses leftover calls only.' : 'A call can be made any time, for the next roll or any roll after it. Overtime uses leftover calls only.'),
         '<b>Automatic</b> (the default) makes the calls for you; switch a game to <b>Manual</b> to make them yourself. When a call comes up, the game screen says which die to re-roll: offense first, then defense. Enter the numbers that count.']) +
       (is2() ? sec('2 vs 2', [
-        'Each roll, a hidden 7-sided die picks which of the two players scores. The better offensive player gets 4 of the 7 numbers; 2 or 3 stars better, 5; 4 stars better, 6. With the same offense neither is preferred: it splits evenly.',
-        'Crunch time gives the better player one more number: the last roll of Q1–Q3, the last 3 rolls of the 4th when the game is within 10, and every overtime roll.',
-        'The hot hand takes crunch time: a player 5+ points ahead of the other in that quarter (end of Q1–Q3), or 10+ ahead in the game (late in the 4th and overtime), gets 5 of 7.',
+        'Each team’s 24 rolls are split between its two players: 12 and 12 with the same offense, 14 and 10 when one is 1 or 2 stars better, 16 and 8 when 3 or 4 stars better. A hidden roll before the game decides which rolls are whose.',
+        'Overtime (3 rolls a period): with the same offense or 1 or 2 stars between them, a hidden roll gives each roll to either player. When one is 3 or 4 stars better, he gets 2 or 3 of the 3 rolls (even chances), in a hidden order.',
         'Offense is each player’s own. Team defense is the two defense skills averaged. Each player’s offense against the other team’s defense gives calls like 1 vs 1; home calls are shared.',
         'A call only counts on a roll its player shoots. If the other player gets the roll, the call comes back, so a player always gets to use his calls.',
         'Clutch points are the last 3 rolls of the 4th quarter and overtime.']) : '') +
@@ -6862,6 +6894,8 @@ const E = (() => {
         if (!season.rules && season.phase !== 'done') { season.rules = clone(E.RULES_V2); season.log = season.log || []; await Store.write(seasonPath(cfg.currentSeason), season); }
         // 2 vs 2 leagues made before 2 vs 2 advantages: the season in progress turns them on
         if (cfg.mode === '2v2' && season.rules && season.phase !== 'done' && !season.rules.two) { season.rules.adv = true; season.rules.two = 1; await Store.write(seasonPath(cfg.currentSeason), season); }
+        // set shares of rolls: the season in progress uses them from its next day on (games already played stay as they were)
+        if (cfg.mode === '2v2' && season.rules && season.phase !== 'done' && season.rules.two === 1) { season.rules.two = 2; season.rules.twoFrom = season.day.cur + (season.day.active ? 1 : 0); await Store.write(seasonPath(cfg.currentSeason), season); }
         S.season = season;
         const list = await Store.list(seasonPath(cfg.currentSeason) + '/days');
         S.days = {}; list.forEach(x => { S.days[x.day] = x; });
