@@ -1429,18 +1429,19 @@ const L = (() => {
     });
   }
   // Most games in one regular-season day: 8, fewer for small leagues so about half of them play each day.
-  /* Leagues of 15 or more: each day aims for a normal night (30 players: 7-10 games, 24: 5-8, 20: 4-7, 15: 3-5), and now and then
-     a big one, up to everyone playing (30: 15, 20: 10). Rested players come first, the longest-rested before others; a day is
+  /* Leagues of 15 or more: never more than a set number of games a night (30 players: 8, 24: 7, 20: 6, 15: 5), and each day aims
+     for that or up to 2 fewer (30: 6-8, 24: 5-7, 20: 4-6, 15: 3-5). Rested players come first, the longest-rested before others; a day is
      topped up with players who played the day before, but only while those stay about 15% of all games, and nobody plays
      three days in a row. So a one-day break is the usual, back-to-backs and two-day breaks are uncommon, longer ones rare.
      Smaller leagues keep a rest day between games and up to a quarter of the players' worth of games a day. */
   const b2bOn = () => N >= 15;
-  const B2B_SHARE = 0.15, BIG_NIGHT = 0.012;
-  const dayRange = () => { const lo = Math.max(2, Math.round(N * 0.22)); return [lo, Math.max(lo, Math.round(N * 0.34))]; };
-  const dayCap = () => (b2bOn() ? Math.floor(N / 2) : Math.min(8, Math.max(1, Math.round(N / 4))));
+  const B2B_SHARE = 0.15;
+  const NIGHT_MAX = { 15: 5, 20: 6, 24: 7, 30: 8 };
+  const nightMax = () => NIGHT_MAX[N] || Math.max(2, Math.min(8, Math.round(N / 3.6)));
+  const dayRange = () => { const hi = nightMax(); return [Math.max(2, hi - 2), hi]; };
+  const dayCap = () => (b2bOn() ? nightMax() : Math.min(8, Math.max(1, Math.round(N / 4))));
   function dayTarget(rand) {
-    const [lo, hi] = dayRange(), top = Math.floor(N / 2);
-    if (rand() < BIG_NIGHT && top > hi) return hi + 1 + Math.floor(rand() * (top - hi));
+    const [lo, hi] = dayRange();
     return lo + Math.floor(rand() * (hi - lo + 1));
   }
 
