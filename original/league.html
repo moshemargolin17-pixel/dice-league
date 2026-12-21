@@ -1564,10 +1564,12 @@ const L = (() => {
   }
 
   /* ---------- Game state from rolls ---------- */
+  // regulation rolls: 24 (6 a quarter); 5 vs 5 leagues play 32 (8 a quarter). Overtime is 3 rolls a period either way.
+  const REG = ru => (ru && ru.reg) || 24;
   function periodOf(i, ru) {
-    const qm = ru && ru.qMin ? ru.qMin : 12, om = ru && ru.otMin ? ru.otMin : 5;
-    if (i < 24) return { per: Math.floor(i / 6) + 1, k: i % 6, len: 6, mins: qm };
-    const o = i - 24;
+    const qm = ru && ru.qMin ? ru.qMin : 12, om = ru && ru.otMin ? ru.otMin : 5, T = REG(ru), Q = T / 4;
+    if (i < T) return { per: Math.floor(i / Q) + 1, k: i % Q, len: Q, mins: qm };
+    const o = i - T;
     return { per: 5 + Math.floor(o / 3), k: o % 3, len: 3, mins: om };
   }
   const clockAfter = (i, ru) => { const p = periodOf(i, ru); return fmtClock(p.mins - (p.k + 1) * p.mins / p.len); };
@@ -1597,9 +1599,9 @@ const L = (() => {
       if (d > 0) leadA += mins / len; else if (d < 0) leadH += mins / len;
     });
     const n = rolls.length;
-    const atEnd = n >= 24 && (n - 24) % 3 === 0;
+    const T = REG(ru), atEnd = n >= T && (n - T) % 3 === 0;
     const final = atEnd && a !== h;
-    const ot = n > 24 ? Math.ceil((n - 24) / 3) : 0;
+    const ot = n > T ? Math.ceil((n - T) / 3) : 0;
     let label, short;
     if (final) { label = 'Final' + (ot ? (ot === 1 ? ' / OT' : ' / ' + ot + 'OT') : ''); short = label; }
     else if (n === 0) { label = 'Not started'; short = 'Upcoming'; }
@@ -1612,7 +1614,7 @@ const L = (() => {
     const next = periodOf(n, ru);
     const nextLabel = perLabel(next.per) + ' ' + fmtClock(next.mins - next.k * next.mins / next.len);
     const comeback = final ? (a > h ? deficitA : deficitH) : 0;
-    return { a, h, n, periods, lc, bigA, bigH, leadA, leadH, final, ot, label, short, nextLabel, nextPer: next.per, comeback, live: n > 0 && !final };
+    return { a, h, n, reg: T, periods, lc, bigA, bigH, leadA, leadH, final, ot, label, short, nextLabel, nextPer: next.per, comeback, live: n > 0 && !final };
   }
 
   /* ---------- Standings ---------- */
@@ -1747,7 +1749,7 @@ const L = (() => {
 
   return {
     get N() { return N; }, confOf, divOf, rng, hashStr, buildMatchups, makeSchedule, scoreSchedule,
-    periodOf, clockAfter, perLabel, fmtClock, gameState, standings, rankGroup, confIds, divIds, allIds,
+    REG, periodOf, clockAfter, perLabel, fmtClock, gameState, standings, rankGroup, confIds, divIds, allIds,
     R1_PAIRS, winsNeeded, homeFor, pct,
     DEFAULT_SHAPE, normShape, use, shape, hasDivs, confCount, divCount, gamesPerPlayer, lines, seriesBo, poRounds, dayCap, defaultBo, confNodes, poNodes, nodeId, runBracket, playInField
   };
@@ -1822,13 +1824,13 @@ const E = (() => {
     const u = used(calls, side), A = allow[side];
     return { o: A.o - u.o, d: A.d - u.d, f: (A.f || 0) - u.f, x: A.x - u.x };
   }
-  const earliest = (len, rules) => (len >= 24 ? len : Math.min(len + rules.lead, 24 + 0) < 24 ? len + rules.lead : null);
+  const earliest = (len, rules) => { const T = L.REG(rules); return len >= T ? len : len + rules.lead < T ? len + rules.lead : null; };
   function taken(calls, side, type, r) { return (calls || []).some(c => c.s === side && c.t === type && c.r === r); }
   // can this side/type be called for roll index r now (len rolls logged)?
   const openCalls = rules => rules.openCalls !== false;   // before roll 1, any roll can be called
   function canCall(len, r, rules) {
     if (len === 0 && openCalls(rules)) return r >= 0;
-    if (len >= 24) return r >= len;               // overtime: next roll or later
+    if (len >= L.REG(rules)) return r >= len;     // overtime: next roll or later
     return r >= len + rules.lead;                  // regulation: 3+ rolls ahead (may target OT rolls too)
   }
 
@@ -1896,7 +1898,8 @@ const E = (() => {
       const rating = rules.skillCalls ? 1 + (5 - (+pl.rating || 3)) * 9 / 4 : (+pl.rating || 5);
       const sharp = 0.5 + 0.15 * rating;
       const diff = side === 'h' ? h - a : a - h;
-      if (len >= 24) {
+      const T = L.REG(rules);
+      if (len >= T) {
         // overtime: use leftovers right away on the next roll
         const r = len;
         ['o', 'd'].forEach(t => {
@@ -1912,17 +1915,17 @@ const E = (() => {
       }
       const targets = len === 0 && openCalls(rules) ? [0, 1, 2, 3] : [len + rules.lead];
       targets.forEach(r => {
-      if (r > 23) return;
+      if (r > T - 1) return;
       const lf2 = left(allow, all, side); Object.assign(lf, lf2);
-      const slots = 24 - r;
-      const q = Math.floor(r / 6);
+      const slots = T - r;
+      const q = Math.floor(r / (T / 4));
       const qMean = rh.q.reduce((s, x) => s + x, 0) / 4;
       let W = Math.pow(rh.q[q] / qMean, sharp);
       if (diff <= -6) W *= Math.pow(rh.tr, sharp); else if (diff >= 6) W *= Math.pow(rh.ld, sharp);
       const recent = all.some(c => c.s === side && c.r >= r - 2 && c.r < r);
       if (recent) W *= Math.pow(rh.sk, sharp);
       // late, close games pull calls forward a bit
-      if (r >= 18 && Math.abs(diff) <= 6) W *= 1.25;
+      if (r >= T * 3 / 4 && Math.abs(diff) <= 6) W *= 1.25;
       const pools = [['x', 'x'], ['o', 'm'], ['d', 'm'], ['f', 'f'], ['f', 'f']];
       const op = rh.op != null ? rh.op : 0.5;
       pools.forEach(([pool, k], pi) => {
@@ -2340,7 +2343,7 @@ const E = (() => {
       day: { cur: 1, active: false, startedAt: null, lastFinalAt: null },
       shifts: [],
       post: { seeds: {}, series: [], games: [] }, champion: null, createdAt: Date.now(),
-      rules: is2() ? Object.assign(clone(E.RULES_V7), { two: 2 }) : clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
+      rules: is2() ? Object.assign(clone(E.RULES_V7), { two: 2 }, tsz() === 5 ? { reg: 32 } : {}) : clone(E.RULES_V7), log: [], shape: L.shape(), ...(roster ? { roster: roster.slice() } : {})
     };
   }
 
@@ -2440,8 +2443,8 @@ const E = (() => {
   // who has the ball on roll i: 0 the captain, 1 the teammate
   // the margin before roll i (rolls not in yet count as the score now)
   const marginAt = (g, i) => { let a = 0, h = 0; (g.rolls || []).slice(0, i).forEach(r => { a += r[0]; h += r[1]; }); return Math.abs(a - h); };
-  const crunch = (g, ru, i) => { const pr = L.periodOf(i, ru); if (i < 18) return pr.k === pr.len - 1; if (i < 21) return false; if (i >= 24) return true; return marginAt(g, i) <= 10; };   // overtime: always
-  const clutchRoll = i => i >= 21;   // the last 3 rolls of the 4th quarter and all of overtime
+  const crunch = (g, ru, i) => { const pr = L.periodOf(i, ru), T = L.REG(ru); if (i < T * 3 / 4) return pr.k === pr.len - 1; if (i < T - 3) return false; if (i >= T) return true; return marginAt(g, i) <= 10; };   // overtime: always
+  const clutchRoll = (i, ru) => i >= L.REG(ru) - 3;   // the last 3 rolls of the 4th quarter and all of overtime
   /* who gets the ball on roll i, given each member's points so far this game.
      By skill as above; at crunch time the hot hand wins out and gets the crunch preference (5 of 7) even if he isn't the better player:
      at the end of Q1-Q3, a player who outscored the other by 5+ in that quarter; late in the 4th and in overtime, by 10+ in the game.
@@ -2453,7 +2456,7 @@ const E = (() => {
     let fav = null, num = 0;
     const d = Math.abs(m[0].lvl - m[1].lvl);
     if (d) { fav = m[0].lvl < m[1].lvl ? 0 : 1; num = betterNums(d, cr); }   // the better offensive player (a lower level is better)
-    if (cr) { const [pts, need] = i < 18 ? [pp.q, 5] : [pp.g, 10], hot = pts[0] - pts[1] >= need ? 0 : pts[1] - pts[0] >= need ? 1 : null; if (hot != null && hot !== fav) { fav = hot; num = 5; } }
+    if (cr) { const [pts, need] = i < L.REG(ru) * 3 / 4 ? [pp.q, 5] : [pp.g, 10], hot = pts[0] - pts[1] >= need ? 0 : pts[1] - pts[0] >= need ? 1 : null; if (hot != null && hot !== fav) { fav = hot; num = 5; } }
     if (fav == null) { const x = d7(key + '|even'); return x <= 3 ? 0 : x <= 6 ? 1 : d7(key + '|even2') & 1; }   // even
     return d7(key) <= num ? fav : 1 - fav;
   }
@@ -2468,9 +2471,9 @@ const E = (() => {
      The 8-sided pregame roll then moves 2 rolls: 1-2 from the best shooter to the weakest, 7-8 the other way (with the
      same offense all round, two players picked at random). */
   const shareW = (m, worst) => { const gap = worst - m.lvl; return gap <= 0 ? 1 : gap <= 2 ? 1.4 : 2; };
-  function sharesOf(g, n, sd) {
-    const tm = teamOf(g, sd);
-    if (!tm || !tm.members) return [24];
+  function sharesOf(g, n, sd, ru) {
+    const tm = teamOf(g, sd), T = L.REG(ru);
+    if (!tm || !tm.members) return [T];
     const m = tm.members, K = m.length, key = n + '|' + g.id + '|' + sd, pre = d8(key + '|pregame');
     if (K === 2) {
       const d = Math.abs(m[0].lvl - m[1].lvl);
@@ -2478,13 +2481,13 @@ const E = (() => {
       // With the same offense, a hidden coin decides which of the two counts as "better" for it.
       const fav = d ? (m[1].lvl < m[0].lvl ? 1 : 0) : (L.hashStr(key + '|pgside') >>> 7) & 1;
       const k = SPLIT(d) + (pre <= 2 ? -2 : pre >= 7 ? 2 : 0), out = [0, 0];
-      out[fav] = k; out[1 - fav] = 24 - k;
+      out[fav] = k; out[1 - fav] = T - k;
       return out;
     }
     const worst = Math.max(...m.map(x => x.lvl)), w = m.map(x => shareW(x, worst)), tot = w.reduce((a, b) => a + b, 0);
-    const raw = w.map(x => (24 * x) / tot), out = raw.map(Math.floor);
+    const raw = w.map(x => (T * x) / tot), out = raw.map(Math.floor);
     const tie = k => L.hashStr(key + '|tie|' + k) % 1000;
-    raw.map((x, k) => k).sort((a, b) => (raw[b] - out[b]) - (raw[a] - out[a]) || m[a].lvl - m[b].lvl || tie(a) - tie(b)).slice(0, 24 - out.reduce((a, b) => a + b, 0)).forEach(k => { out[k]++; });
+    raw.map((x, k) => k).sort((a, b) => (raw[b] - out[b]) - (raw[a] - out[a]) || m[a].lvl - m[b].lvl || tie(a) - tie(b)).slice(0, T - out.reduce((a, b) => a + b, 0)).forEach(k => { out[k]++; });
     if (pre <= 2 || pre >= 7) {
       const idx = m.map((x, k) => k), best = idx.slice().sort((a, b) => m[a].lvl - m[b].lvl || tie(a) - tie(b))[0];
       let low = idx.slice().sort((a, b) => m[b].lvl - m[a].lvl || tie(b) - tie(a))[0];
@@ -2494,12 +2497,12 @@ const E = (() => {
     }
     return out;
   }
-  function baseOrder(g, n, sd) {
+  function baseOrder(g, n, sd, ru) {
     const tm = teamOf(g, sd), out = [];
-    if (!tm || !tm.members) return Array(24).fill(0);
-    sharesOf(g, n, sd).forEach((c, k) => { for (let i = 0; i < c; i++) out.push(k); });
+    if (!tm || !tm.members) return Array(L.REG(ru)).fill(0);
+    sharesOf(g, n, sd, ru).forEach((c, k) => { for (let i = 0; i < c; i++) out.push(k); });
     const rand = L.rng(L.hashStr(n + '|' + g.id + '|' + sd + '|order'));
-    for (let i = 23; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
     return out;
   }
   /* who shoots roll i under set shares: the hidden order in regulation. Overtime (3 rolls a period), 2 vs 2: with the same
@@ -2510,7 +2513,8 @@ const E = (() => {
   function take(g, n, ru, i, sd, pp, slots) {
     const tm = teamOf(g, sd);
     if (!tm || !tm.members) return 0;
-    if (i < 24) return slots[i];
+    const T = L.REG(ru);
+    if (i < T) return slots[i];
     const m = tm.members, key = n + '|' + g.id + '|' + sd + '|ot';
     if (m.length > 2) {
       const worst = Math.max(...m.map(x => x.lvl)), w = m.map(x => shareW(x, worst)), tot = w.reduce((a, b) => a + b, 0);
@@ -2520,30 +2524,30 @@ const E = (() => {
     }
     const d = Math.abs(m[0].lvl - m[1].lvl);
     if (d < 3) return coin(key + '|' + i);
-    const fav = m[0].lvl < m[1].lvl ? 0 : 1, per = Math.floor((i - 24) / 3);
+    const fav = m[0].lvl < m[1].lvl ? 0 : 1, per = Math.floor((i - T) / 3);
     if (coin(key + '|sweep|' + per)) return fav;   // all 3
-    return (i - 24) % 3 === L.hashStr(key + '|one|' + per) % 3 ? 1 - fav : fav;   // 2 and 1
+    return (i - T) % 3 === L.hashStr(key + '|one|' + per) % 3 ? 1 - fav : fav;   // 2 and 1
   }
   // every roll's shooter for both sides, worked out in order (points so far matter); kept until the rolls or teams change
   const SHOOT = new WeakMap();
   function shootersOf(g, n, ru) {
-    const rolls = g.rolls || [], ck = n + '|' + g.id + '|' + JSON.stringify([S.cfg.players[g.pa], S.cfg.players[g.ph]].map(t => t && t.members)) + '|' + (ru && ru.qMin) + '|' + (ru && ru.two) + '|' + (ru && ru.twoFrom) + '|' + JSON.stringify(rolls);
+    const rolls = g.rolls || [], ck = n + '|' + g.id + '|' + JSON.stringify([S.cfg.players[g.pa], S.cfg.players[g.ph]].map(t => t && t.members)) + '|' + (ru && ru.qMin) + '|' + (ru && ru.two) + '|' + (ru && ru.twoFrom) + '|' + L.REG(ru) + '|' + JSON.stringify(rolls);
     const hit = SHOOT.get(rolls); if (hit && hit.ck === ck) return hit;
     const z = () => ({ g: [0, 0, 0, 0, 0], q: [0, 0, 0, 0, 0] }), pts = { a: z(), h: z() }, list = [];
-    const nw = newSplit(g, ru), slots = nw ? { a: baseOrder(g, n, 'a'), h: baseOrder(g, n, 'h') } : null;
+    const nw = newSplit(g, ru), slots = nw ? { a: baseOrder(g, n, 'a', ru), h: baseOrder(g, n, 'h', ru) } : null, T = L.REG(ru), Q = T / 4;
     const who = (i, sd) => (nw ? take(g, n, ru, i, sd, pts[sd], slots[sd]) : pick(g, n, ru, i, sd, pts[sd]));
     rolls.forEach((r, i) => {
-      if (i < 24 && i % 6 === 0) { pts.a.q = [0, 0, 0, 0, 0]; pts.h.q = [0, 0, 0, 0, 0]; }   // a new quarter
+      if (i < T && i % Q === 0) { pts.a.q = [0, 0, 0, 0, 0]; pts.h.q = [0, 0, 0, 0, 0]; }   // a new quarter
       const x = { a: who(i, 'a'), h: who(i, 'h') }; list.push(x);
       [['a', r[0]], ['h', r[1]]].forEach(([sd, v]) => { pts[sd].g[x[sd]] += v; pts[sd].q[x[sd]] += v; });
     });
-    if (rolls.length < 24 && rolls.length % 6 === 0) { pts.a.q = [0, 0, 0, 0, 0]; pts.h.q = [0, 0, 0, 0, 0]; }
+    if (rolls.length < T && rolls.length % Q === 0) { pts.a.q = [0, 0, 0, 0, 0]; pts.h.q = [0, 0, 0, 0, 0]; }
     const out = { ck, list, pts, slots }; SHOOT.set(rolls, out); return out;
   }
   function shooterOf(g, n, ru, i, sd) {
     const sh = shootersOf(g, n, ru);
     if (i < sh.list.length) return sh.list[i][sd];
-    if (sh.slots) { const sl = sh.slots[sd].slice(); return i === sh.list.length || i >= 24 ? take(g, n, ru, i, sd, sh.pts[sd], sl) : sl[i]; }   // a roll still to come
+    if (sh.slots) { const sl = sh.slots[sd].slice(); return i === sh.list.length || i >= L.REG(ru) ? take(g, n, ru, i, sd, sh.pts[sd], sl) : sl[i]; }   // a roll still to come
     return pick(g, n, ru, i, sd, sh.pts[sd]);   // a roll still to come: points as they stand
   }
   // points each member scored in a game: { a: [captain, teammate], h: [...] }
@@ -2551,7 +2555,7 @@ const E = (() => {
   // each member's game: points, clutch points, rolls with the ball
   function mateBox(g, n, ru) {
     const z = sd => ((teamOf(g, sd) || {}).members || [0, 0]).map(() => ({ pts: 0, cl: 0, sh: 0 })), out = { a: z('a'), h: z('h') };
-    (g.rolls || []).forEach((r, i) => { [['a', r[0]], ['h', r[1]]].forEach(([sd, pts]) => { const x = out[sd][shooterOf(g, n, ru, i, sd)]; x.sh++; x.pts += pts; if (clutchRoll(i)) x.cl += pts; }); });
+    (g.rolls || []).forEach((r, i) => { [['a', r[0]], ['h', r[1]]].forEach(([sd, pts]) => { const x = out[sd][shooterOf(g, n, ru, i, sd)]; x.sh++; x.pts += pts; if (clutchRoll(i, ru)) x.cl += pts; }); });
     return out;
   }
   // the game screen's box score: shown from the first roll; nothing about who shoots next
@@ -2559,7 +2563,7 @@ const E = (() => {
     const b = mateBox(g, D.season.n, D.ru), last = g.rolls.length - 1;
     const row = (sd, k) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = b[sd][k]; return '<tr><td class="l">' + esc(tm.members[k].name) + '</td><td>' + x.pts + '</td><td>' + x.cl + '</td><td>' + x.sh + '</td></tr>'; };
     const team = sd => '<tr class="bx-team"><td class="l" colspan="4">' + esc(pname(sd === 'a' ? g.a : g.h)) + '</td></tr>' + b[sd].map((_, k) => row(sd, k)).join('');
-    const lastLine = last >= 0 ? '<div class="bx-last"><small class="muted">Roll ' + (last + 1) + '</small> ' + ['a', 'h'].map((sd, j) => { const k = shooterOf(g, D.season.n, D.ru, last, sd), tm = S.cfg.players[sd === 'a' ? g.pa : g.ph]; return '<b>' + esc(tm.members[k].name) + '</b> ' + g.rolls[last][j]; }).join(' · ') + (clutchRoll(last) ? ' <small class="muted">· clutch</small>' : '') + '</div>' : '';
+    const lastLine = last >= 0 ? '<div class="bx-last"><small class="muted">Roll ' + (last + 1) + '</small> ' + ['a', 'h'].map((sd, j) => { const k = shooterOf(g, D.season.n, D.ru, last, sd), tm = S.cfg.players[sd === 'a' ? g.pa : g.ph]; return '<b>' + esc(tm.members[k].name) + '</b> ' + g.rolls[last][j]; }).join(' · ') + (clutchRoll(last, D.ru) ? ' <small class="muted">· clutch</small>' : '') + '</div>' : '';
     return '<section class="matchup-panel box2"><h3 class="h3">Box score</h3>' + lastLine + '<div class="tscroll"><table class="tbl"><tr><th class="l">Player</th><th>Pts</th><th title="Last 3 rolls of the 4th quarter and overtime">Clutch</th><th title="Rolls with the ball">Shots</th></tr>' + team('a') + team('h') + '</table></div></section>';
   }
   /* 2 vs 2 advantages. Offense is each player's own; defense is the team's: the two defense skills averaged (in stars, rounded).
@@ -2605,13 +2609,13 @@ const E = (() => {
       const diff = side === 'h' ? h - a : a - h, me = side === 'a' ? g.pa : g.ph, opp = side === 'a' ? g.ph : g.pa;
       const tm = S.cfg.players[me], ot = S.cfg.players[opp];
       if (!tm || !tm.members || !ot || !ot.members) return;
-      const targets = len >= 24 ? [len] : len === 0 && E.openCalls(ru) ? [0, 1, 2, 3] : [len + ru.lead];
+      const T = L.REG(ru), targets = len >= T ? [len] : len === 0 && E.openCalls(ru) ? [0, 1, 2, 3] : [len + ru.lead];
       targets.forEach(r => {
-        if (len < 24 && r > 23) return;
-        const lf = left2(g, al, all, side, len), q = Math.min(3, Math.floor(r / 6));
-        const shooter = sd => shooterOf(g, n, ru, r, sd), share = (t2, k) => { if (newSplit(g, ru)) return sharesOf(g, n, t2 === tm ? side : otherSd(side))[k] / 24; const mm = t2.members, d = Math.abs(mm[0].lvl - mm[1].lvl); if (!d) return 0.5; const b = betterNums(d, false) / 7; return (mm[0].lvl < mm[1].lvl) === (k === 0) ? b : 1 - b; };
-        const slotsFor = (t2, k) => Math.max(1, (24 - r + E.CALL_SLACK) * share(t2, k));   // his shots still to come, about, plus slack: no rush late
-        const heat = rh => { const mean = rh.q.reduce((x, y) => x + y, 0) / 4; let W = rh.q[q] / mean; if (diff <= -6) W *= rh.tr; else if (diff >= 6) W *= rh.ld; if (r >= 18 && Math.abs(diff) <= 6) W *= 1.25; return W; };
+        if (len < T && r > T - 1) return;
+        const lf = left2(g, al, all, side, len), q = Math.min(3, Math.floor(r / (T / 4)));
+        const shooter = sd => shooterOf(g, n, ru, r, sd), share = (t2, k) => { if (newSplit(g, ru)) return sharesOf(g, n, t2 === tm ? side : otherSd(side), ru)[k] / T; const mm = t2.members, d = Math.abs(mm[0].lvl - mm[1].lvl); if (!d) return 0.5; const b = betterNums(d, false) / 7; return (mm[0].lvl < mm[1].lvl) === (k === 0) ? b : 1 - b; };
+        const slotsFor = (t2, k) => Math.max(1, (T - r + E.CALL_SLACK) * share(t2, k));   // his shots still to come, about, plus slack: no rush late
+        const heat = rh => { const mean = rh.q.reduce((x, y) => x + y, 0) / 4; let W = rh.q[q] / mean; if (diff <= -6) W *= rh.tr; else if (diff >= 6) W *= rh.ld; if (r >= T * 3 / 4 && Math.abs(diff) <= 6) W *= 1.25; return W; };
         const want = [];   // [type, kind, pool, player, weight]
         memIdx(tm).forEach(k => { if (lf['o' + k] > 0 && shooter(side) === k) want.push(['o', 'm', 'o' + k, k, heat(rh2(me + ':' + tm.members[k].name)), slotsFor(tm, k)]); });
         memIdx(ot).forEach(k => { if (lf['d' + k] > 0 && shooter(otherSd(side)) === k) want.push(['d', 'm', 'd' + k, k, heat(rh2(me + ':def')), slotsFor(ot, k)]); });
@@ -2619,14 +2623,14 @@ const E = (() => {
         want.sort((x, y) => y[4] - x[4]).forEach(([t, k, pool, pp, W, slots], i) => {
           if (E.taken(all, side, t, r) || lf[pool] <= 0) return;
           const u = (L.hashStr(g.id + ':2:' + len + ':' + r + ':' + side + ':' + pool) % 100000) / 100000;
-          if (r >= 24 || u < Math.min(0.95, (lf[pool] / slots) * W)) { const c = { s: side, t, r, m: len, src: 'a', k, p: pp }; all.push(c); out.push(c); lf[pool]--; }
+          if (r >= T || u < Math.min(0.95, (lf[pool] / slots) * W)) { const c = { s: side, t, r, m: len, src: 'a', k, p: pp }; all.push(c); out.push(c); lf[pool]--; }
         });
         if (lf.x > 0) {
           let t = diff < 0 ? 'o' : 'd'; if (E.taken(all, side, t, r)) t = t === 'o' ? 'd' : 'o';
           if (!E.taken(all, side, t, r)) {
             const pp = shooter(t === 'o' ? side : otherSd(side));   // the home call goes to whoever has the ball
             const u = (L.hashStr(g.id + ':2x:' + len + ':' + r + ':' + side) % 100000) / 100000;
-            if (r >= 24 || u < Math.min(0.95, lf.x / (24 - r + E.CALL_SLACK))) { const c = { s: side, t, r, m: len, src: 'a', k: 'x', p: pp }; all.push(c); out.push(c); }
+            if (r >= T || u < Math.min(0.95, lf.x / (T - r + E.CALL_SLACK))) { const c = { s: side, t, r, m: len, src: 'a', k: 'x', p: pp }; all.push(c); out.push(c); }
           }
         }
       });
@@ -2635,7 +2639,7 @@ const E = (() => {
   }
   // a call shows on its roll only if its player has the ball (otherwise it comes back)
   const callShows = (g, c) => !two() || c.p == null || live2(g, c, D.season.n, D.ru);
-  const mateLine = (g, sd) => { const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], x = mateSplit(g, D.season.n, D.ru)[sd]; return tm && tm.members ? '<div class="mates">' + tm.members.map((m, k) => esc(m.name) + ' <b class="num">' + x[k] + '</b>').join(' · ') + '</div>' : ''; };
+  // each player's points are in the box score below the scoreboard
   const shotBy = (g, i, sd) => { if (!two()) return ''; const tm = S.cfg.players[sd === 'a' ? g.pa : g.ph]; return tm && tm.members ? ' <small class="muted">' + esc(tm.members[shooterOf(g, D.season.n, D.ru, i, sd)].name) + '</small>' : ''; };
   const guestP = lvl => ({ skillLevel: lvl || 3, rating: 2 * (6 - (lvl || 3)), type: 'n' });
   const P = p => { if (!QUICK) return S.cfg.players[pid(p)]; const d = QUICK.doc, lvl = d.skill && d.skill[p], pl = null; return pl ? (lvl ? Object.assign({}, pl, { skillLevel: lvl, rating: 2 * (6 - lvl) }) : pl) : guestP(lvl); };
@@ -2661,12 +2665,12 @@ const E = (() => {
   function lateFlags(g) {
     if (g._lf) return g._lf;
     let d = 0; const ds = g.rolls.map(r => (d += r[0] - r[1]));
-    const late = ds.slice(MID_Q4 - 1);
+    const T = (g.st && g.st.reg) || 24, late = ds.slice(MID_Q4 * T / 24 - 1);
     return (g._lf = {
       close: ds.length > 0 && Math.abs(ds[ds.length - 1]) <= CLOSE,
       blow: ds.length > 0 && Math.abs(ds[ds.length - 1]) >= BLOWOUT,
       clutch: late.some(x => Math.abs(x) <= CLOSE),
-      qs: [5, 11, 17].map(i => (ds.length > i ? ds[i] : 0))
+      qs: [1, 2, 3].map(k => k * T / 4 - 1).map(i => (ds.length > i ? ds[i] : 0))
     });
   }
   function sitRecords(list) {
@@ -3278,7 +3282,7 @@ const E = (() => {
     renderSheet();
     render();
     if (ng.st.final) { toast(finalMsg(ng)); milestoneCheck(ng); }
-    else if (ng.st.n === 24) toast('Tied after regulation. Overtime!');
+    else if (ng.st.n === ng.st.reg) toast('Tied after regulation. Overtime!');
     const na = document.getElementById('rollA'); if (na) na.focus();
   }
   function undoRoll() {
@@ -3335,7 +3339,7 @@ const E = (() => {
     }
     const st = L.gameState(rows, D.ru);
     const liveToday = S.season.day.active && g.day === S.season.day.cur;
-    if (!st.final && !liveToday) { toast(st.n >= 24 && st.a === st.h ? 'That ends tied. Add overtime rolls until someone wins.' : 'The game needs to end with a winner (24 rolls, or full overtimes).'); return; }
+    if (!st.final && !liveToday) { toast(st.n >= st.reg && st.a === st.h ? 'That ends tied. Add overtime rolls until someone wins.' : 'The game needs to end with a winner (' + st.reg + ' rolls, or full overtimes).'); return; }
     setRolls(g, rows, { keep: true, noLearn: true, keepAtt: true });
     S.sheet.edit = null;
     renderSheet(); render();
@@ -3627,7 +3631,7 @@ const E = (() => {
       sec('Logging games', [
         'Press <b>Start Day</b> (bottom left) to open a game night, then open a game and press <b>Start Game</b> (between the two scores) to start logging it. Until then the game shows its pregame. <b>End Day</b> appears once every game is final. A day also ends by itself 12 hours after the last final.',
         'Roll the red die for the away player and the blue die for the home player. A rolled 1 counts as 0. Tap a number on each side, then <b>Log roll</b> (or type and press Enter).',
-        'A game is 24 rolls, 6 per 9-minute quarter. A tie after 24 goes to overtime, 3 rolls at a time, until someone wins.',
+        'A game is ' + L.REG(D.ru) + ' rolls, ' + L.REG(D.ru) / 4 + ' per 9-minute quarter. A tie after ' + L.REG(D.ru) + ' goes to overtime, 3 rolls at a time, until someone wins.',
         '<b>Undo</b> removes the last roll. Finished games have <b>Edit</b>: change any roll, then Save.',
         '<b>Auto roll</b> (turn it on in Settings) lets the site roll for you: <b>Auto roll</b> rolls the next roll for you. Auto-rolled games count like any other.']) +
       sec('Advantages', [
@@ -3642,7 +3646,7 @@ const E = (() => {
         'A call only counts on a roll its player shoots. If the other player gets the roll, the call comes back, so a player always gets to use his calls.',
         'Clutch points are the last 3 rolls of the 4th quarter and overtime.']) : '') +
       (tsz() > 2 ? sec(modeLabel(S.cfg.mode), [
-        'Each team’s 24 rolls are split between its ' + tsz() + ' players by offense, measured against the team’s weakest shooter: the same offense counts 1, 1 or 2 stars better 1.4, 3 or 4 stars better 2, and the rolls are shared out in those proportions (whole rolls). For example 5, 3 and 1 stars on a team of 3 get 11, 8 and 5.',
+        'Each team’s ' + L.REG(D.ru) + ' rolls are split between its ' + tsz() + ' players by offense, measured against the team’s weakest shooter: the same offense counts 1, 1 or 2 stars better 1.4, 3 or 4 stars better 2, and the rolls are shared out in those proportions (whole rolls). ' + (L.REG(D.ru) === 24 ? 'For example 5, 3 and 1 stars on a team of 3 get 11, 8 and 5.' : ''),
         'A hidden 8-sided roll before the game can move 2 rolls: 1 or 2 moves 2 from the best shooter to the weakest, 7 or 8 from the weakest to the best, and 3 to 6 keeps the split. Another hidden roll decides which rolls are whose.',
         'Overtime (3 rolls a period): a hidden roll gives each roll to one of the players, weighted the same way.',
         'Offense is each player’s own. Team defense is all ' + tsz() + ' defense skills averaged. Each player’s offense against the other team’s defense gives calls like 1 vs 1; home calls are shared.',
@@ -5918,7 +5922,7 @@ const E = (() => {
         '<input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" id="' + id + '" maxlength="' + (ru.faces ? 2 : 2) + '" placeholder="–" aria-label="' + esc(pname(p)) + ' points">' +
         '<div class="chips' + (faces.length > 6 ? ' many' : '') + '">' + faces.map(i => '<button type="button" class="chip" data-act="chip" data-t="' + id + '" data-v="' + i + '">' + i + '</button>').join('') + '</div></div>';
     };
-    out += '<div class="entry"><div class="ehead"><span>Roll ' + (st.n + 1) + (st.n < 24 ? ' <small>of 24</small>' : ' <small>overtime</small>') + '</span><span class="num">' + esc(st.nextLabel) + '</span></div>' +
+    out += '<div class="entry"><div class="ehead"><span>Roll ' + (st.n + 1) + (st.n < st.reg ? ' <small>of ' + st.reg + '</small>' : ' <small>overtime</small>') + '</span><span class="num">' + esc(st.nextLabel) + '</span></div>' +
       '<div class="epair">' + pad('rollA', 'a') + pad('rollH', 'h') + '</div>' +
       '<div class="eacts"><button type="button" class="btn" data-act="undo"' + (st.n ? '' : ' disabled') + '>Undo</button><button type="button" class="btn primary big" data-act="log" id="logBtn">Log roll</button></div>' + autoBtns(g) +
       tip('<div class="note">' + (ru.faces ? 'A rolled 1 counts as 0. ' : '') + 'Tap a number on each side, then Log roll (or type and press Enter).</div>') + '</div>';
@@ -5948,8 +5952,8 @@ const E = (() => {
         const sides = ['a', 'h'].filter(sd => { if (al.two) { const lf = lf2(sd); return Object.values(lf).some(v => v > 0); } const lf = E.left(al, g.calls, sd); return lf.o + lf.d + lf.f + lf.x > 0; });
         if (sides.length) {
           const cr = callRulesOf(g);
-          const first = st.n >= 24 ? st.n : st.n === 0 && E.openCalls(cr) ? 0 : st.n + cr.lead;
-          const last = st.n >= 24 ? 24 + Math.ceil((st.n - 24 + 1) / 3) * 3 - 1 : 23;
+          const T = st.reg, first = st.n >= T ? st.n : st.n === 0 && E.openCalls(cr) ? 0 : st.n + cr.lead;
+          const last = st.n >= T ? T + Math.ceil((st.n - T + 1) / 3) * 3 - 1 : T - 1;
           const opts = [];
           if (al.two) sides.forEach(sd => { const lf = lf2(sd), nm = esc(pname(sd === 'a' ? g.a : g.h)), tm = S.cfg.players[sd === 'a' ? g.pa : g.ph], ot = S.cfg.players[sd === 'a' ? g.ph : g.pa];
             memIdx(tm).forEach(k => { if (lf['o' + k] > 0) opts.push([sd + ':m:o:' + k, esc(tm.members[k].name) + ' · offense']); });
@@ -6060,7 +6064,7 @@ const E = (() => {
     const nameLink = p => QUICK ? '<span class="teamlink">' + esc(pname(p)) + '</span>' : '<button type="button" class="teamlink" data-act="team" data-p="' + pid(p) + '" data-n="' + D.season.n + '">' + esc(pname(p)) + '</button>';
     const serLine = (() => { if (qs) return qSerText(qSerState(QUICK.doc, QUICK.doc.ser.no)); if (!si0) return ''; const a = si0.wh, b = si0.wl, need = L.winsNeeded(x.bo), lead = a > b ? x.hi : x.lo;
       return Math.max(a, b) >= need ? esc(sname(lead)) + ' wins ' + Math.max(a, b) + '–' + Math.min(a, b) : a === b ? 'Series tied ' + a + '–' + b : esc(sname(lead)) + ' leads ' + Math.max(a, b) + '–' + Math.min(a, b); })();
-    let body = gameNotePanel(gg) + '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + nameLink(gg.a) + serChip(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small>' + (is2() && !QUICK ? mateLine(gg, 'a') : '') + '<div class="big">' + st.a + '</div></div>' +
+    let body = gameNotePanel(gg) + '<div class="scoreboard"><div class="board"><div class="side"><div class="side-name">' + nameLink(gg.a) + serChip(gg.a) + '</div><small>' + recStreak(gg, gg.a) + '</small>' + '<div class="big">' + st.a + '</div></div>' +
       '<div class="mid">' + (!st.n && onToday(gg) && !gameStarted(gg) ? '<button type="button" class="btn primary startgame" data-act="startgame">Start Game</button>' : '<span class="mid-st">' + esc(st.n ? (st.final ? 'Final' + (st.ot ? (st.ot === 1 ? ' / OT' : ' / ' + st.ot + 'OT') : '') : st.label) : gameStarted(gg) ? 'Tip-off' : (tipsOn() ? 'Not started' : '')) + '</span>') +
       // series wins as of this game, each on its player's side: away left, home right
       (serLine ? '<div class="mid-ser">' + serLine + '</div>' : '') +
@@ -6078,7 +6082,7 @@ const E = (() => {
         return ls ? '<div class="ls-row">' + ls + '</div>' : '';
       })() +
       '</div>' +
-      '<div class="side r"><div class="side-name">' + serChip(gg.h) + nameLink(gg.h) + '</div><small>' + recStreak(gg, gg.h) + '</small>' + (is2() && !QUICK ? mateLine(gg, 'h') : '') + '<div class="big">' + st.h + '</div></div></div></div>';
+      '<div class="side r"><div class="side-name">' + serChip(gg.h) + nameLink(gg.h) + '</div><small>' + recStreak(gg, gg.h) + '</small>' + '<div class="big">' + st.h + '</div></div></div></div>';
     // a playoff game shows its playoff series, with a switch to the regular-season series
     // before the series has a game played, the season series shows first; once it starts, the playoff series
     const serStarted = x && seriesInfo(D, x).games.some(z => z.st.n || z.st.final);
@@ -6136,7 +6140,7 @@ const E = (() => {
     const diffs = [0]; let d = 0;
     rolls.forEach(r => { d += r[0] - r[1]; diffs.push(d); });
     const top = Math.max(6, ...diffs.map(Math.abs));
-    const total = Math.max(n, 24);
+    const total = Math.max(n, L.REG(D.ru));
     const X = i => (i / total) * W, Y = v => mid - (v / top) * (mid - 10);
     const pts = diffs.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
     const area = 'M' + X(0) + ',' + mid + ' L' + pts.split(' ').join(' L') + ' L' + X(n).toFixed(1) + ',' + mid + ' Z';
@@ -6411,7 +6415,7 @@ const E = (() => {
     const g = simRoll(g0);
     renderSheet(); render();
     if (g.st.final) { toast(finalMsg(g)); milestoneCheck(g); }
-    else if (g.st.n === 24) toast('Tied after regulation. Overtime!');
+    else if (g.st.n === g.st.reg) toast('Tied after regulation. Overtime!');
   }
   // the 7 key is Auto roll (1-6 are the dice), when Auto roll is on in Settings
   document.addEventListener('keydown', e => {
@@ -6957,6 +6961,8 @@ const E = (() => {
         S.season = season;
         const list = await Store.list(seasonPath(cfg.currentSeason) + '/days');
         S.days = {}; list.forEach(x => { S.days[x.day] = x; });
+        // 5 vs 5 games are 32 rolls: a season with no rolls logged yet switches over (one already under way keeps 24)
+        if (cfg.mode === '5v5' && season.rules && season.phase !== 'done' && !season.rules.reg && !list.some(x => Object.values(x.games || {}).some(r => r && r.r && r.r.length))) { season.rules.reg = 32; await Store.write(seasonPath(cfg.currentSeason), season); }
       }
       await upgradeSkillRules();
     } catch (e) {
